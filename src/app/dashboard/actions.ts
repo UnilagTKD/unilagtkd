@@ -51,6 +51,7 @@ import { getBaseUrl } from "@/lib/site-url";
 import { validate, recordId, reviewNote, paymentReference, receiptNumber, paymentReportSchema, duesChargeSchema, trainingSessionSchema, announcementSchema, leaveRequestSchema } from "@/lib/validation/actions";
 import { rateLimit } from "@/lib/shared-rate-limit";
 import { securityLog } from "@/lib/security-log";
+import { z } from "zod";
 
 async function requireRole(allowed: UserRole[]) {
   const session = await auth();
@@ -124,6 +125,55 @@ async function reviewApplicationCore(
   if (!result.approved) return { ok: true as const, setupLink: null };
   const email = await sendApprovalEmail(result.email, result.fullName, baseUrl + "/login");
   return { ok: true as const, setupLink: null, emailSent: email.ok, loginReady: true };
+}
+
+const accountEmailSchema = z.string().trim().email("Enter a valid email address.").max(255)
+  .transform((value) => value.toLowerCase());
+
+/** Correct an applicant/member email and, for an active account, re-send its login instructions. */
+async function correctAccountEmailCore(currentEmailInput: string, newEmailInput: string) {
+  const reviewer = await requireApplicationReviewer();
+  const currentEmail = validate(accountEmailSchema, currentEmailInput);
+  const newEmail = validate(accountEmailSchema, newEmailInput);
+  if (currentEmail === newEmail) throw new Error("Enter a different email address.");
+
+  const result = await db.transaction(async (tx) => {
+    const [[existingUser], [existingApplication]] = await Promise.all([
+      tx.select({ id: users.id }).from(users).where(eq(users.email, newEmail)).limit(1),
+      tx.select({ id: applications.id }).from(applications).where(eq(applications.email, newEmail)).limit(1),
+    ]);
+    if (existingUser || existingApplication) throw new Error("That email address is already in use.");
+
+    const [[account], [application]] = await Promise.all([
+      tx.select({ id: users.id, status: users.status }).from(users).where(eq(users.email, currentEmail)).limit(1),
+      tx.select({ id: applications.id, fullName: applications.fullName, userId: applications.userId }).from(applications).where(eq(applications.email, currentEmail)).limit(1),
+    ]);
+    if (!account && !application) throw new Error("No applicant or account uses that email address.");
+
+    if (account) await tx.update(users).set({ email: newEmail }).where(eq(users.id, account.id));
+    await tx.update(applications).set({ email: newEmail }).where(eq(applications.email, currentEmail));
+    const [profile] = account
+      ? await tx.select({ fullName: memberProfiles.fullName }).from(memberProfiles).where(eq(memberProfiles.userId, account.id)).limit(1)
+      : [];
+    return {
+      active: account?.status === "active",
+      fullName: profile?.fullName ?? application?.fullName ?? newEmail,
+      accountId: account?.id ?? null,
+    };
+  });
+
+  revalidatePath("/dashboard/admin");
+  revalidatePath("/dashboard/admin/verifications");
+  revalidatePath("/dashboard/coach");
+  if (!result.active) return { ok: true as const, resent: false, message: "Email corrected. Login instructions will be sent after approval." };
+
+  const email = await sendApprovalEmail(newEmail, result.fullName, `${await getBaseUrl()}/login`);
+  securityLog("account_email_corrected", { actorId: reviewer.id, targetId: result.accountId ?? undefined });
+  return {
+    ok: true as const,
+    resent: email.ok,
+    message: email.ok ? "Email corrected and login instructions sent." : "Email corrected, but email could not be sent. Check email configuration and try again.",
+  };
 }
 
 // ---------- User / role management (Admin) ----------
@@ -1001,6 +1051,10 @@ export async function reviewApplication(...args: Parameters<typeof reviewApplica
   const result = await reviewApplicationCore(...args);
   await afterAccountAction("reviewApplication", args, result);
   return result;
+}
+
+export async function correctAccountEmail(...args: Parameters<typeof correctAccountEmailCore>) {
+  return correctAccountEmailCore(...args);
 }
 
 export async function updateUserRole(...args: Parameters<typeof updateUserRoleCore>) {

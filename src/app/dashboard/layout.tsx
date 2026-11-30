@@ -1,6 +1,5 @@
 import { SessionTimer } from "@/components/dashboard/session-timer";
 import { DebtReminder } from "@/components/dashboard/debt-reminder";
-import { profileReviewStages } from "@/lib/verification-permissions";
 import { siteHref } from "@/lib/domains";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -8,7 +7,7 @@ import { signOut } from "@/auth";
 import { getPortalAccount, getSession } from "@/lib/session";
 import type { UserRole } from "@/types/next-auth";
 import { ClubLogo } from "@/components/club-logo";
-import { canValidateMembershipFitness, EXCO_POSITION_SHORT_LABELS } from "@/lib/exco";
+import { EXCO_POSITION_SHORT_LABELS } from "@/lib/exco";
 import { DashboardMobileNav } from "./mobile-nav";
 import { DashboardNavLinks, type DashboardNavLink } from "./nav-links";
 import type { Metadata } from "next";
@@ -20,12 +19,8 @@ export const metadata: Metadata = { title: "Member portal", robots: PRIVATE_ROBO
 
 const SHARED_MEMBER_NAV = [
   { href: "/dashboard/payments", label: "Payments" },
-  { href: "/dashboard/membership-form", label: "Membership Form" },
-  { href: "/dashboard/club-waiver", label: "Club Waiver" },
+  { href: "/dashboard/membership-form", label: "Membership documents" },
   { href: "/dashboard/resources", label: "Resources" },
-  { href: "/dashboard/terminology", label: "Terminology" },
-  { href: "/dashboard/poomsae", label: "Poomsae" },
-  { href: "/dashboard/safety", label: "Injury & Safety" },
 ];
 
 const NAV_BY_ROLE: Record<UserRole, DashboardNavLink[]> = {
@@ -44,14 +39,7 @@ const NAV_BY_ROLE: Record<UserRole, DashboardNavLink[]> = {
     { href: "/dashboard/settings", label: "Settings" },
   ],
   coach: [
-    { href: "/dashboard/coach", label: "Coach Dashboard" },
-    { href: "/dashboard/coach/members", label: "Members" },
-    { href: "/dashboard/messages", label: "Contact messages" },
-    { href: "/dashboard/coach/exco", label: "Exco appointments" },
-    { href: "/dashboard/coach/admins", label: "Admin appointments" },
-    { href: "/dashboard/reports", label: "Monthly summaries" },
-    { href: "/dashboard/coach/attendance", label: "Manage attendance" },
-    { href: "/dashboard/coach/grading", label: "Manage grading" },
+    { href: "/dashboard/coach", label: "Coach" },
     ...SHARED_MEMBER_NAV,
     { href: "/dashboard/grading", label: "My grading" },
     { href: "/dashboard/leave", label: "My leave" },
@@ -59,12 +47,6 @@ const NAV_BY_ROLE: Record<UserRole, DashboardNavLink[]> = {
   ],
   admin: [
     { href: "/dashboard/admin", label: "Administration" },
-    { href: "/dashboard/admin/verifications", label: "Verifications" },
-    { href: "/dashboard/admin/examiners", label: "Examiners" },
-    { href: "/dashboard/treasury/admissions", label: "Registration dues" },
-    { href: "/dashboard/admin/cms", label: "Content management" },
-    { href: "/dashboard/reports", label: "Monthly summaries" },
-    { href: "/dashboard/messages", label: "Contact messages" },
     ...SHARED_MEMBER_NAV,
     { href: "/dashboard/grading", label: "My grading" },
     { href: "/dashboard/leave", label: "My leave" },
@@ -104,24 +86,12 @@ export default async function DashboardLayout({
   const position = session.user.role === "exco" || session.user.role === "admin"
     ? account?.position ?? null
     : null;
-  if (canValidateMembershipFitness(session.user.role, position)) {
-    navLinks.splice(1, 0, { href: "/dashboard/membership-fitness", label: "Membership fitness" });
-  }
-  if (session.user.role !== "admin" && profileReviewStages(session.user.role, position).length) {
-    navLinks.splice(1, 0, { href: "/dashboard/verifications", label: "Verifications" });
-  }
-
-  // An officer's post adds a dashboard of its own, named after the post, right
-  // below their member dashboard.
+  // An officer's post has one workspace named after the post. Its role-specific
+  // tools live there rather than being repeated as separate sidebar pages.
   if (session.user.role === "exco" || session.user.role === "admin") {
-    if (position === "treasurer") {
-      navLinks.splice(1, 0, { href: "/dashboard/treasury/logbook", label: "Treasurer logbook" });
-      if (session.user.role !== "admin") navLinks.splice(1, 0, { href: "/dashboard/treasury/admissions", label: "Registration dues" });
-    }
-    if (position === "president" && session.user.role !== "admin") navLinks.splice(1, 0, { href: "/dashboard/reports", label: "Monthly summaries" });
     if (session.user.role === "exco" || position) navLinks.splice(1, 0, {
       href: "/dashboard/exco",
-      label: position ? `${EXCO_POSITION_SHORT_LABELS[position]} Dashboard` : "Exco Dashboard",
+      label: position ? EXCO_POSITION_SHORT_LABELS[position] : "Executive Committee",
     });
   }
 

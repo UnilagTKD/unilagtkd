@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getHomeContent } from "@/lib/public-content";
 import { publicMetadata } from "@/lib/seo";
 import { SiteImage } from "@/components/site-image";
+import { StructuredData } from "@/components/structured-data";
 import { Suspense } from "react";
 import { BrandLoading } from "@/components/brand-loading";
 export const metadata = publicMetadata("/");
@@ -19,6 +20,25 @@ const INSIGHT_CATEGORY_LABELS: Record<string, string> = {
   club_news: "Club News",
   wellness: "Wellness",
 };
+
+const QUICK_ANSWERS = [
+  {
+    question: "What is the UNILAG Taekwondo Club?",
+    answer: "The UNILAG Taekwondo Club is the University of Lagos club for Taekwondo training, character development, demonstrations, and competition participation.",
+  },
+  {
+    question: "Who can join the UNILAG Taekwondo Club?",
+    answer: "University of Lagos undergraduates, postgraduates, alumni, staff, and eligible non-students can submit a membership application. Applications and payment receipts are reviewed before an account is activated.",
+  },
+  {
+    question: "How do I join the UNILAG Taekwondo Club?",
+    answer: "Start with the online membership registration form, provide the requested details and payment receipt, then wait for the club to review and approve your application. Approved members receive portal sign-in instructions.",
+  },
+  {
+    question: "What does UNILAG Taekwondo training include?",
+    answer: "Training covers WT-style sparring (Kyorugi), forms (Poomsae), self-defence (Ho Shin Sul), physical conditioning, and Taekwondo etiquette.",
+  },
+] as const;
 
 export default function HomePage() {
   return <Suspense fallback={<BrandLoading fullScreen />}><HomeContent /></Suspense>;
@@ -73,6 +93,15 @@ async function HomeContent() {
 
   return (
     <>
+      <StructuredData value={{
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: QUICK_ANSWERS.map(({ question, answer }) => ({
+          "@type": "Question",
+          name: question,
+          acceptedAnswer: { "@type": "Answer", text: answer },
+        })),
+      }} />
       <HeroCarousel slides={heroSlides} />
 
       <section className="border-b border-black/10 bg-white">
@@ -153,6 +182,27 @@ async function HomeContent() {
             Regular training runs <strong>{TRAINING_SCHEDULE.days}</strong>,{" "}
             {TRAINING_SCHEDULE.time}.
           </p>
+        </div>
+      </section>
+
+      <section aria-labelledby="quick-answers" className="mx-auto max-w-[1800px] px-4 py-16 sm:px-6">
+        <div className="max-w-3xl">
+          <p className="text-sm font-semibold uppercase tracking-widest text-brand-red">Quick Answers</p>
+          <h2 id="quick-answers" className="mt-2 text-2xl font-bold text-brand-black">UNILAG Taekwondo Club at a glance</h2>
+          <p className="mt-2 text-sm text-zinc-600">Straight answers for prospective members, parents, and collaborators.</p>
+        </div>
+        <dl className="mt-8 grid gap-4 lg:grid-cols-2">
+          {QUICK_ANSWERS.map(({ question, answer }) => (
+            <div key={question} className="rounded-xl border border-black/10 bg-white p-5">
+              <dt className="font-semibold text-brand-black">{question}</dt>
+              <dd className="mt-2 text-sm leading-relaxed text-zinc-600">{answer}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-6 flex flex-wrap gap-4 text-sm font-medium">
+          <Link href={portalHref("/register")} className="text-brand-red hover:underline">Start a membership application &rarr;</Link>
+          <Link href="/resources" className="text-brand-blue hover:underline">Explore training resources &rarr;</Link>
+          <Link href="/contact" className="text-brand-blue hover:underline">Contact the club &rarr;</Link>
         </div>
       </section>
 

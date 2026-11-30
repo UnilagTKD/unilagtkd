@@ -6,6 +6,7 @@ import { applications, dues, memberProfiles, membershipFitness } from "@/db/sche
 import { memberPhotoReference } from "@/lib/member-photo";
 import { getSemesterDues } from "@/lib/semester-dues";
 import { PrintButton } from "./print-button";
+import Link from "next/link";
 
 /* Form UTC-A01 (2026), laid out to match the club's printed intake form so a
    member can print it, sign it by hand, and hand it in. Values known to the
@@ -152,7 +153,7 @@ export default async function MembershipFormPage() {
   return (
     <div className="max-w-4xl">
       <div className="print:hidden">
-        <h1 className="text-2xl font-bold text-brand-black">Membership Form</h1>
+        <h1 className="text-2xl font-bold text-brand-black">Membership Documents</h1>
         <p className="mt-1 text-sm text-zinc-500">
           Form UTC-A01, pre-filled with what we already hold for you. Print it, complete
           anything blank in block letters, sign it by hand, and return it to the
@@ -164,8 +165,10 @@ export default async function MembershipFormPage() {
             You can still print this and complete it by hand.
           </p>
         )}
-        <div className="mt-4">
+        <div className="mt-4 flex flex-wrap gap-3">
           <PrintButton />
+          <Link href="/dashboard/club-waiver" className="rounded-full border border-brand-blue px-4 py-2 text-sm font-semibold text-brand-blue hover:bg-blue-50">Open liability waiver</Link>
+          <a href="#fitness-clearance" className="rounded-full border border-black/15 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-50">Fitness test: {baselineFitness ? "done" : "pending"}</a>
         </div>
       </div>
 
@@ -343,7 +346,7 @@ export default async function MembershipFormPage() {
           <SignRule label="Date:" />
         </div>
 
-        <div className="mt-8 break-inside-avoid border border-zinc-300 bg-zinc-50/60 p-4">
+        <div id="fitness-clearance" className="mt-8 break-inside-avoid scroll-mt-6 border border-zinc-300 bg-zinc-50/60 p-4">
           <h3 className="border-b border-dashed border-zinc-400 pb-1 text-[11px] font-bold tracking-wide text-[#1e3a5f]">
             OFFICIAL CLUB MANAGEMENT CLEARANCE (INTERNAL USE ONLY)
           </h3>

@@ -108,8 +108,9 @@ export default async function ClubWaiverPage() {
             blank. You can still complete it by hand.
           </p>
         )}
-        <div className="mt-4">
+        <div className="mt-4 flex flex-wrap gap-3">
           <PrintButton />
+          <Link href="/dashboard/membership-form" className="rounded-full border border-brand-blue px-4 py-2 text-sm font-semibold text-brand-blue hover:bg-blue-50">Back to membership documents</Link>
         </div>
       </div>
 

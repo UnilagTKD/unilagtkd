@@ -41,6 +41,8 @@ import { GalleryForm } from "@/components/dashboard/gallery-form";
 import { DeleteGalleryButton } from "@/components/dashboard/delete-gallery-button";
 import { InsightForm } from "@/components/dashboard/insight-form";
 import { DeleteInsightButton } from "@/components/dashboard/delete-insight-button";
+import Link from "next/link";
+import { profileReviewStages } from "@/lib/verification-permissions";
 
 // Safety cap on the Treasurer's unpaid-charges list. Unpaid charges are
 // naturally self-limiting (they leave the list once paid), but this keeps a
@@ -70,6 +72,8 @@ export async function ExcoOfficeSection() {
   const canManagePasswordResets = can("password_resets:manage");
   const canManageContactMessages = can("contact_messages:manage");
   const canManageContent = can("content:manage");
+  const canReviewProfileChanges = profileReviewStages(user.role, position).length > 0;
+  const canValidateFitness = position === "president" || position === "general_secretary";
 
   const [
     allAnnouncements,
@@ -263,7 +267,7 @@ export async function ExcoOfficeSection() {
   );
   const pendingLeave = leaveRows.filter((r) => r.status === "pending");
 
-  const heading = position ? `${EXCO_POSITION_SHORT_LABELS[position]} Dashboard` : "Exco Dashboard";
+  const heading = position ? EXCO_POSITION_SHORT_LABELS[position] : "Executive Committee";
 
   const duties = position ? EXCO_POSITION_DUTIES[position] : null;
 
@@ -283,6 +287,13 @@ export async function ExcoOfficeSection() {
           read-only. Ask an Admin to set your office.
         </div>
       )}
+
+      <nav aria-label="Office tools" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {canReviewProfileChanges && <Link href="/dashboard/verifications" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">Verifications</h2><p className="mt-1 text-xs text-zinc-600">Review member profile changes.</p></Link>}
+        {canValidateFitness && <Link href="/dashboard/membership-fitness" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">Fitness tests</h2><p className="mt-1 text-xs text-zinc-600">Enter and validate members&apos; fitness results.</p></Link>}
+        {position === "treasurer" && <Link href="/dashboard/treasury/logbook" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">Payment logbook</h2><p className="mt-1 text-xs text-zinc-600">View confirmed payments and receipts.</p></Link>}
+        {position === "president" && <Link href="/dashboard/reports" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">Monthly summaries</h2><p className="mt-1 text-xs text-zinc-600">Review club reports and recipients.</p></Link>}
+      </nav>
 
 
       {canManageDues && <PaymentClaimAlert key={duesTotals.claimedCount} initialCount={duesTotals.claimedCount} />}

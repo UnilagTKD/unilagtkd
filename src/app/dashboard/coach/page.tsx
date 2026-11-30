@@ -76,11 +76,27 @@ export default async function CoachDashboardPage() {
   return (
     <div className="max-w-4xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-brand-black">Coach Dashboard</h1>
+        <h1 className="text-2xl font-bold text-brand-black">Coach</h1>
         <p className="text-sm text-zinc-500">Roster, schedule, and attendance</p>
       </div>
 
-<Link href="/dashboard/coach/members" className="inline-block rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white">View Members</Link>
+      <nav aria-label="Coach tools" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {[
+          ["/dashboard/coach/members", "Members", "View and manage member records."],
+          ["/dashboard/coach/attendance", "Attendance", "Manage periods and session archives."],
+          ["/dashboard/coach/grading", "Grading", "Record grading decisions."],
+          ["/dashboard/membership-fitness", "Fitness tests", "Record members' fitness scores."],
+          ["/dashboard/coach/exco", "Exco appointments", "Manage executive appointments."],
+          ["/dashboard/coach/admins", "Admin appointments", "Manage administrator appointments."],
+          ["/dashboard/reports", "Monthly summaries", "Review club reports."],
+          ["/dashboard/messages", "Contact messages", "Read public contact messages."],
+        ].map(([href, title, description]) => (
+          <Link key={href} href={href} className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400">
+            <h2 className="font-semibold text-brand-blue">{title}</h2>
+            <p className="mt-1 text-xs text-zinc-600">{description}</p>
+          </Link>
+        ))}
+      </nav>
       {activeSession && <SessionExpiryRefresh deadline={sessionExpiresAt(activeSession).toISOString()} />}
       {activeSession && (
         <SessionCheckInQr sessionId={activeSession.id} title={activeSession.title} />
