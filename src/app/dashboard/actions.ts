@@ -90,7 +90,19 @@ async function reviewApplicationCore(
         .where(eq(sql`lower(${users.username})`, application.username.toLowerCase())).limit(1);
       if (taken) throw new Error("The requested username is already taken. Ask the applicant to choose another username.");
     }
-    if (application.paymentStatus !== "confirmed" || !application.paymentReceiptData || !application.semesterDues || !application.semesterLabel || !application.paymentReviewedAt) throw new Error("An admin or treasurer must confirm the semester dues before this account can be approved.");
+    const semesterDues = application.semesterDues;
+    const semesterLabel = application.semesterLabel;
+    if (!semesterDues || !semesterLabel) {
+      throw new Error("The application is missing its semester dues details.");
+    }
+    const paymentConfirmed =
+      application.paymentStatus === "confirmed" &&
+      Boolean(application.paymentReceiptData) &&
+      Boolean(application.paymentReviewedAt);
+    const returningMember = application.paymentStatus === "not_required";
+    if (!paymentConfirmed && !returningMember) {
+      throw new Error("An admin or treasurer must confirm the semester dues before this account can be approved.");
+    }
     const surname = validate(surnameSchema, approvedSurname ?? application.surname ?? application.fullName.trim().split(/\s+/)[0]);
     const passwordHash = await hash(initialSurnamePassword(surname), 12);
     const [newUser] = await tx.insert(users).values({ email: application.email, username: application.username || null, passwordHash,
@@ -109,7 +121,21 @@ async function reviewApplicationCore(
       emergencyContactName: application.emergencyContactName, emergencyContactRelationship: application.emergencyContactRelationship,
       emergencyContactPhone: application.emergencyContactPhone, altPhone: application.altPhone,
     });
-    await tx.insert(dues).values({ userId: newUser.id, periodLabel: `${application.semesterLabel} semester dues`.slice(0, 100), amount: application.semesterDues, paid: true, paidAt: application.paymentReviewedAt, recordedBy: application.paymentReviewedBy, paymentClaimed: true, paymentClaimedAt: application.createdAt, paymentReference: application.paymentReference });
+    await tx.insert(dues).values({
+      userId: newUser.id,
+      periodLabel: `${semesterLabel} semester dues`.slice(0, 100),
+      amount: semesterDues,
+      paid: paymentConfirmed,
+      ...(paymentConfirmed
+        ? {
+            paidAt: application.paymentReviewedAt,
+            recordedBy: application.paymentReviewedBy,
+            paymentClaimed: true,
+            paymentClaimedAt: application.createdAt,
+            paymentReference: application.paymentReference,
+          }
+        : {}),
+    });
     await tx.update(applications).set({ status: "approved", adminNotes: adminNotes || null, reviewedBy: reviewer.id,
       reviewedAt: new Date(), surname, setupToken: null, setupTokenExpires: null, userId: newUser.id,
       trackingTokenHash: null, trackingTokenExpires: null,

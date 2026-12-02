@@ -21,6 +21,7 @@ const SHARED_MEMBER_NAV = [
   { href: "/dashboard/payments", label: "Payments" },
   { href: "/dashboard/membership-form", label: "Membership documents" },
   { href: "/dashboard/resources", label: "Resources" },
+  { href: "/dashboard/bug-report", label: "Report a bug" },
 ];
 
 const NAV_BY_ROLE: Record<UserRole, DashboardNavLink[]> = {
@@ -40,6 +41,7 @@ const NAV_BY_ROLE: Record<UserRole, DashboardNavLink[]> = {
   ],
   coach: [
     { href: "/dashboard/coach", label: "Coach" },
+    { href: "/dashboard/messages", label: "Contact messages" },
     ...SHARED_MEMBER_NAV,
     { href: "/dashboard/grading", label: "My grading" },
     { href: "/dashboard/leave", label: "My leave" },
@@ -47,6 +49,7 @@ const NAV_BY_ROLE: Record<UserRole, DashboardNavLink[]> = {
   ],
   admin: [
     { href: "/dashboard/admin", label: "Administration" },
+    { href: "/dashboard/messages", label: "Contact messages" },
     ...SHARED_MEMBER_NAV,
     { href: "/dashboard/grading", label: "My grading" },
     { href: "/dashboard/leave", label: "My leave" },

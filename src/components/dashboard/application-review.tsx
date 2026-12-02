@@ -104,18 +104,40 @@ export function ApplicationReview({ application }: { application: Application })
         rows={2}
         className="mt-3 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
       />
-      <p className="mt-3 text-sm text-zinc-600">Semester dues: {application.semesterLabel || "Not supplied"} · ₦{Number(application.semesterDues || 0).toLocaleString("en-NG")} · {application.paymentStatus}</p>
+      <p className="mt-3 text-sm text-zinc-600">
+        Semester dues: {application.semesterLabel || "Not supplied"} · ₦
+        {Number(application.semesterDues || 0).toLocaleString("en-NG")} ·{" "}
+        {application.paymentStatus === "not_required"
+          ? "Returning member — unpaid dues will be added after approval"
+          : application.paymentStatus}
+      </p>
+      {application.paymentStatus === "not_required" && (
+        <p className="mt-1 text-xs text-amber-800">
+          The applicant matched a historical payment name. Verify their identity before
+          approving; current semester dues remain unpaid.
+        </p>
+      )}
       <label className="mt-3 block text-xs font-medium text-zinc-700">Confirm surname for initial login<input value={surname} onChange={event => setSurname(event.target.value)} maxLength={100} className="mt-1 block w-full rounded-lg border border-zinc-300 px-3 py-2" /></label>
       {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
 
       <div className="mt-3 flex gap-3">
         <button
           type="button"
-          disabled={submitting !== null || application.paymentStatus !== "confirmed"}
+          disabled={
+            submitting !== null ||
+            (application.paymentStatus !== "confirmed" &&
+              application.paymentStatus !== "not_required")
+          }
           onClick={() => decide("approved")}
           className="rounded-full bg-brand-red px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
         >
-          {submitting === "approved" ? "Approving..." : application.paymentStatus === "confirmed" ? "Approve" : "Awaiting payment confirmation"}
+          {submitting === "approved"
+            ? "Approving..."
+            : application.paymentStatus === "confirmed"
+              ? "Approve"
+              : application.paymentStatus === "not_required"
+                ? "Approve with unpaid dues"
+                : "Awaiting payment confirmation"}
         </button>
         <button
           type="button"

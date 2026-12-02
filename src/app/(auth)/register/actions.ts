@@ -11,6 +11,7 @@ import { securityLog } from "@/lib/security-log";
 import { memberAge } from "@/lib/members";
 import { getSemesterDues } from "@/lib/semester-dues";
 import { generateResetToken, storedToken } from "@/lib/tokens";
+import { isReturningSemesterMember } from "@/lib/returning-semester-members";
 
 export type SubmitApplicationResult =
   | { ok: true; applicationId: string; trackingLink: string }
@@ -36,7 +37,14 @@ async function submitApplicationCore(
 
   const data = parsed.data;
   const semester = await getSemesterDues();
-  if (semester.label !== data.semesterLabel) return { ok: false, error: "The semester details changed. Refresh the form before submitting your payment." };
+  if (semester.label !== data.semesterLabel) return { ok: false, error: "The semester details changed. Refresh the form before submitting." };
+  const returningMember = isReturningSemesterMember(data.fullName);
+  if (
+    !returningMember &&
+    (!data.paymentReceiptData || !data.paymentReference || data.paymentReference.length < 3)
+  ) {
+    return { ok: false, error: "Submit your semester dues receipt and payment reference." };
+  }
   const trackingToken = generateResetToken();
   const isMinor = data.isMinor || (memberAge(data.dob) ?? 0) < 18;
 
@@ -54,9 +62,9 @@ async function submitApplicationCore(
         institution: data.institution || null,
         occupation: data.occupation || null,
         semesterDues: semester.amount,
-        paymentReceiptData: data.paymentReceiptData,
-        paymentReference: data.paymentReference,
-        paymentStatus: "pending",
+        paymentReceiptData: returningMember ? null : data.paymentReceiptData ?? null,
+        paymentReference: returningMember ? null : data.paymentReference || null,
+        paymentStatus: returningMember ? "not_required" : "pending",
         trackingTokenHash: storedToken(trackingToken),
         trackingTokenExpires: new Date(Date.now() + 30 * 86400000),
         membershipCategory: data.membershipCategory,

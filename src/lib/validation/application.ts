@@ -5,11 +5,12 @@ import { surnameSchema } from "./surname";
 import { receiptImageSchema } from "./admission";
 import { MEMBERSHIP_CATEGORIES, academicInfoError } from "./academic";
 import { usernameSchema } from "./username";
+import { isReturningSemesterMember } from "@/lib/returning-semester-members";
 
 export const applicationSchema = z.object({
   semesterLabel: z.string().trim().min(1).max(150),
-  paymentReceiptData: receiptImageSchema,
-  paymentReference: z.string().trim().min(3, "Enter the payment reference").max(200),
+  paymentReceiptData: receiptImageSchema.optional(),
+  paymentReference: z.string().trim().max(200).optional(),
   // 1. Membership category
   membershipCategory: z.enum(MEMBERSHIP_CATEGORIES, {
     error: "Select a membership category",
@@ -83,6 +84,22 @@ export const applicationSchema = z.object({
 ).superRefine((data, context) => {
   const error = academicInfoError(data);
   if (error) context.addIssue({ code: "custom", message: error, path: ["membershipCategory"] });
+  if (!isReturningSemesterMember(data.fullName)) {
+    if (!data.paymentReceiptData) {
+      context.addIssue({
+        code: "custom",
+        message: "Upload your semester dues payment receipt",
+        path: ["paymentReceiptData"],
+      });
+    }
+    if (!data.paymentReference || data.paymentReference.length < 3) {
+      context.addIssue({
+        code: "custom",
+        message: "Enter the payment reference",
+        path: ["paymentReference"],
+      });
+    }
+  }
 });
 
 export type ApplicationInput = z.infer<typeof applicationSchema>;

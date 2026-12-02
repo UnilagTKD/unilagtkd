@@ -13,7 +13,12 @@ export async function replaceAdmissionReceipt(token: string, receipt: string, re
   if (!image.success || typeof reference !== "string" || reference.trim().length < 3 || reference.length > 200) return { ok: false, error: "Upload a supported receipt under 1MB and enter its reference." };
   const result = await db.transaction(async tx => {
     const [application] = await tx.select({ id: applications.id, status: applications.status, paymentStatus: applications.paymentStatus }).from(applications).where(and(eq(applications.trackingTokenHash, storedToken(token)), gt(applications.trackingTokenExpires, new Date()))).for("update");
-    if (!application || application.status !== "pending" || application.paymentStatus === "confirmed") return null;
+    if (
+      !application ||
+      application.status !== "pending" ||
+      application.paymentStatus === "confirmed" ||
+      application.paymentStatus === "not_required"
+    ) return null;
     await tx.update(applications).set({ paymentReceiptData: receipt, paymentReference: reference.trim(), paymentStatus: "pending", paymentReviewNote: null, paymentReviewedAt: null, paymentReviewedBy: null }).where(eq(applications.id, application.id));
     return application;
   });

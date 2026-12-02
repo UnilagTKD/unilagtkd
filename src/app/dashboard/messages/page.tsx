@@ -14,7 +14,7 @@ export default async function ContactMessagesPage() {
       <header>
         <h1 className="text-2xl font-bold text-brand-black">Contact messages</h1>
         <p className="mt-1 text-sm text-zinc-600">
-          Messages submitted through the website contact form. {unreadCount} unread.
+          Messages submitted through the website contact form and signed-in bug reports. {unreadCount} unread.
         </p>
       </header>
       <section className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">

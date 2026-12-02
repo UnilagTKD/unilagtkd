@@ -19,6 +19,10 @@ import {
   rankById,
 } from "@/lib/grading";
 import { excoPermissions, canManageReceiptSignature } from "@/lib/exco";
+import {
+  isReturningSemesterMember,
+  RETURNING_SEMESTER_MEMBER_COUNT,
+} from "@/lib/returning-semester-members";
 
 let failures = 0;
 function check(name: string, actual: unknown, expected: unknown) {
@@ -119,6 +123,18 @@ check("pass is a valid manual decision", isGradingDecision("pass"), true);
 check("invalid decisions are rejected", isGradingDecision("automatic"), false);
 check("White has a single grade only", awardableRanks(belt("white")).length, 1);
 
+console.log("\n--- returning semester members ---");
+check("returning semester member list has 53 names", RETURNING_SEMESTER_MEMBER_COUNT, 53);
+check(
+  "returning member name match ignores case and repeated spaces",
+  isReturningSemesterMember("  ETHEL   CHINONSO CHUKWU "),
+  true
+);
+check(
+  "returning member match requires the complete name",
+  isReturningSemesterMember("Ethel Chinonso"),
+  false
+);
 console.log("\n--- leave permissions ---");
 check("Treasurer can manage receipt signature", canManageReceiptSignature("exco", "treasurer"), true);
 check("President cannot manage receipt signature", canManageReceiptSignature("exco", "president"), false);

@@ -12,6 +12,7 @@ import { PhotoUpload } from "@/components/form/photo-upload";
 import { submitApplication } from "./actions";
 import { BotProtection, type BotProtectionInput } from "@/components/form/bot-protection";
 import { academicInfoError, type MembershipCategory } from "@/lib/validation/academic";
+import { isReturningSemesterMember } from "@/lib/returning-semester-members";
 
 type SubCommittee = { id: string; name: string; description: string | null };
 
@@ -97,6 +98,8 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
   const isMinor = useWatch({ control, name: "isMinor" });
   const photoData = useWatch({ control, name: "photoData" });
   const paymentReceiptData = useWatch({ control, name: "paymentReceiptData" });
+  const fullName = useWatch({ control, name: "fullName" });
+  const returningMember = isReturningSemesterMember(fullName ?? "");
   const category = useWatch({ control, name: "membershipCategory" });
   const studentCategory = category === "undergraduate" || category === "postgraduate";
   const registrationGroup = studentCategory ? "student" : category;
@@ -140,7 +143,9 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
         <h2 className="text-xl font-bold text-brand-black">Application Submitted</h2>
         <p className="mt-3 text-zinc-600">
           Thank you. Your membership application and waiver have been
-          received. The treasurer must confirm your semester payment before admin can approve your account.
+          received. {returningMember
+            ? "As a returning member, you did not need to pay current semester dues before submitting. They will appear as unpaid in Payments after your account is approved."
+            : "The treasurer must confirm your semester payment before admin can approve your account."}
           You&apos;ll be contacted via the email/phone you provided once a
           decision has been made.
         </p>
@@ -515,13 +520,48 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
         {step === 4 && (
           <div className="space-y-4">
             <h2 className="font-semibold text-brand-black">5. Semester Dues &amp; Submit</h2>
-            <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm">
-              <p className="font-semibold">{semester.label}: ₦{Number(semester.amount).toLocaleString("en-NG")}</p>
-              <p className="mt-2">{BANK_DETAILS.bankName} · {BANK_DETAILS.accountNumber}</p><p>{BANK_DETAILS.accountName}</p>
-              <p className="mt-2">Pay the semester dues using your full name as the narration. Upload your bank transfer receipt below. Uploading a receipt is a payment claim; the treasurer will verify the actual transfer.</p>
-            </div>
-            <Field label="Payment reference" error={errors.paymentReference?.message}><input {...register("paymentReference")} className={inputClass} maxLength={200} /></Field>
-            <PhotoUpload privateUpload onUploadingChange={setIsReadingImage} value={paymentReceiptData || ""} onChange={value => setValue("paymentReceiptData", value, { shouldValidate: true })} error={errors.paymentReceiptData?.message} itemLabel="Payment receipt" previewAlt="Payment receipt preview" noValueLabel="No receipt selected" helpText="PNG, JPEG, or WebP receipt image under 1MB. Stored privately for verification." previewClassName="object-contain" />
+            {returningMember ? (
+              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm">
+                <p className="font-semibold">Returning member recognized</p>
+                <p className="mt-2">
+                  You can submit your application without paying current semester dues.
+                  Once your account is approved, this semester&apos;s dues will appear as
+                  unpaid on your Payments page.
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm">
+                  <p className="font-semibold">
+                    {semester.label}: ₦{Number(semester.amount).toLocaleString("en-NG")}
+                  </p>
+                  <p className="mt-2">{BANK_DETAILS.bankName} · {BANK_DETAILS.accountNumber}</p>
+                  <p>{BANK_DETAILS.accountName}</p>
+                  <p className="mt-2">
+                    Pay the semester dues using your full name as the narration. Upload
+                    your bank transfer receipt below. Uploading a receipt is a payment
+                    claim; the treasurer will verify the actual transfer.
+                  </p>
+                </div>
+                <Field label="Payment reference" error={errors.paymentReference?.message}>
+                  <input {...register("paymentReference")} className={inputClass} maxLength={200} />
+                </Field>
+                <PhotoUpload
+                  privateUpload
+                  onUploadingChange={setIsReadingImage}
+                  value={paymentReceiptData || ""}
+                  onChange={value =>
+                    setValue("paymentReceiptData", value, { shouldValidate: true })
+                  }
+                  error={errors.paymentReceiptData?.message}
+                  itemLabel="Payment receipt"
+                  previewAlt="Payment receipt preview"
+                  noValueLabel="No receipt selected"
+                  helpText="PNG, JPEG, or WebP receipt image under 1MB. Stored privately for verification."
+                  previewClassName="object-contain"
+                />
+              </>
+            )}
             <p className="text-sm text-zinc-600">
               By submitting, you certify that all information provided is
               true, accurate, and complete, and pledge to uphold the five
