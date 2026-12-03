@@ -23,6 +23,7 @@ import {
   isReturningSemesterMember,
   RETURNING_SEMESTER_MEMBER_COUNT,
 } from "@/lib/returning-semester-members";
+import { optionalPaymentReceiptSchema } from "@/lib/validation/application";
 
 let failures = 0;
 function check(name: string, actual: unknown, expected: unknown) {
@@ -133,6 +134,16 @@ check(
 check(
   "returning member match requires the complete name",
   isReturningSemesterMember("Ethel Chinonso"),
+  false
+);
+check(
+  "an empty optional payment receipt is accepted",
+  optionalPaymentReceiptSchema.safeParse("").success,
+  true
+);
+check(
+  "a non-empty invalid payment receipt is rejected",
+  optionalPaymentReceiptSchema.safeParse("not-a-receipt").success,
   false
 );
 console.log("\n--- leave permissions ---");

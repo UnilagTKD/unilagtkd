@@ -1,6 +1,7 @@
 "use server";
 import { afterAccountAction } from "@/lib/action-notifications";
 
+import { z } from "zod";
 import { compare, hash } from "bcryptjs";
 import { eq, and, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
@@ -20,6 +21,7 @@ import { sendPasswordChangedEmail } from "@/lib/email";
 import { rateLimit } from "@/lib/shared-rate-limit";
 import { securityLog } from "@/lib/security-log";
 import { ACADEMIC_FIELDS, academicInfoError } from "@/lib/validation/academic";
+import { isSafeImageReference } from "@/lib/validation/image";
 import { updateTag } from "next/cache";
 import { PUBLIC_CONTENT_TAG } from "@/lib/public-content";
 
@@ -30,6 +32,9 @@ async function requireUser() {
 }
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
+
+const profilePictureSchema = z.string().max(2_800_000)
+  .refine(isSafeImageReference, "Choose a valid PNG, JPEG, or WebP picture under 2MB.");
 
 export async function changeOwnUsername(input: string): Promise<ActionResult> {
   const user = await requireUser();
@@ -98,6 +103,23 @@ async function updateOwnProfileCore(input: ProfileInput, confirmation?: { confir
     revalidatePath("/dashboard", "layout");
     return { ok: true };
   });
+}
+
+async function updateOwnProfilePictureCore(input: string): Promise<ActionResult> {
+  const user = await requireUser();
+  const parsed = profilePictureSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Choose a valid profile picture." };
+  if (!(await rateLimit(`profile-picture:${user.id}`, 10, 15 * 60_000)).allowed) {
+    return { ok: false, error: "Too many picture changes. Please try again later." };
+  }
+  const [profile] = await db.update(memberProfiles)
+    .set({ avatarUrl: parsed.data })
+    .where(eq(memberProfiles.userId, user.id))
+    .returning({ userId: memberProfiles.userId });
+  if (!profile) return { ok: false, error: "Member profile not found." };
+  revalidatePath("/dashboard/settings");
+  revalidatePath("/dashboard", "layout");
+  return { ok: true };
 }
 
 async function reviewProfileChangeCore(requestId: string, stage: ProfileReviewStage, decision: "approved" | "rejected", note = ""): Promise<ActionResult> {
@@ -227,6 +249,12 @@ export async function saveReceiptSignature(input: string): Promise<ActionResult>
 export async function updateOwnProfile(...args: Parameters<typeof updateOwnProfileCore>) {
   const result = await updateOwnProfileCore(...args);
   await afterAccountAction("updateOwnProfile", args, result);
+  return result;
+}
+
+export async function updateOwnProfilePicture(input: string) {
+  const result = await updateOwnProfilePictureCore(input);
+  await afterAccountAction("updateOwnProfilePicture", [input], result);
   return result;
 }
 

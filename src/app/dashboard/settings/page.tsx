@@ -8,6 +8,7 @@ import { ReceiptSignatureSettings } from "./receipt-signature-settings";
 import { canManageReceiptSignature } from "@/lib/exco";
 import { memberPhoto, memberPhotoReference } from "@/lib/member-photo";
 import { SettingsForm } from "./settings-form";
+import { ProfilePictureForm } from "./profile-picture-form";
 
 export default async function SettingsPage() {
   const session = await getSession();
@@ -47,10 +48,7 @@ export default async function SettingsPage() {
         <p className="text-sm text-zinc-500">Update your profile and password</p>
       </div>
 
-      {photo && (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={photo} alt="Your profile picture" className="h-24 w-24 rounded-xl object-cover" />
-      )}
+      <ProfilePictureForm initialPicture={photo ?? ""} />
       {canManageReceiptSignature(session.user.role, account?.position ?? null) && <ReceiptSignatureSettings initialSignatureUrl={profile?.signatureUrl ?? ""} />}
       {latestRequest && <ProfileChangeStatus request={latestRequest} />}
       <SettingsForm

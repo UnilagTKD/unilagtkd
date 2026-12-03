@@ -151,7 +151,7 @@ export default async function DashboardLayout({
           <p className="mb-4 text-lg font-semibold text-brand-black print:hidden">
             {displayName ? `Welcome, ${displayName}` : "Welcome"}
           </p>
-          <SessionTimer />
+          <SessionTimer signOutAction={signOutAction} />
           {children}
         </main>
         <DebtReminder />

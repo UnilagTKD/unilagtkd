@@ -7,9 +7,14 @@ import { MEMBERSHIP_CATEGORIES, academicInfoError } from "./academic";
 import { usernameSchema } from "./username";
 import { isReturningSemesterMember } from "@/lib/returning-semester-members";
 
+export const optionalPaymentReceiptSchema = z.union([
+  z.literal(""),
+  receiptImageSchema,
+]).optional();
+
 export const applicationSchema = z.object({
   semesterLabel: z.string().trim().min(1).max(150),
-  paymentReceiptData: receiptImageSchema.optional(),
+  paymentReceiptData: optionalPaymentReceiptSchema,
   paymentReference: z.string().trim().max(200).optional(),
   // 1. Membership category
   membershipCategory: z.enum(MEMBERSHIP_CATEGORIES, {
