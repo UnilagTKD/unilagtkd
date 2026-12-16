@@ -27,7 +27,7 @@ export async function ProfileChangeReviewPanel() {
         <dt className="text-zinc-500">{PROFILE_FIELD_LABELS[field]}</dt><dd className="break-words text-zinc-500">Current: {request.before[field] || "Not set"}</dd><dd className="break-words">Requested: {request.proposed[field] || "Not set"}</dd>
       </div>)}</dl>
       <ProfileApprovalChecklist approvals={request.approvals} />
-      <ProfileChangeReviewButtons id={request.id} stage={stages.find(stage => !request.approvals[stage])} isSelf={request.userId === reviewer.id} />
+      <ProfileChangeReviewButtons id={request.id} stage={stages[0]} isSelf={request.userId === reviewer.id} />
     </li>)}</ul>
   </section>;
 }

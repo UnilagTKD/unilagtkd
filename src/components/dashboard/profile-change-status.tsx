@@ -5,7 +5,7 @@ export function ProfileChangeStatus({ request }: { request: typeof profileChange
   return (
     <section className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 sm:p-6">
       <h2 className="font-semibold">Profile change request: {request.status}</h2>
-      <p className="text-sm text-zinc-600">{request.status === "pending" ? "Your changes take effect after all four reviewers approve them." : request.status === "approved" ? "These changes were approved and applied to your profile." : "These changes were rejected."}</p>
+      <p className="text-sm text-zinc-600">{request.status === "pending" ? "Your changes take effect when any one authorized reviewer approves them." : request.status === "approved" ? "These changes were approved and applied to your profile." : "These changes were rejected."}</p>
       {request.status === "pending" && <ProfileApprovalChecklist approvals={request.approvals} />}
       <dl className="space-y-2 text-sm">
         {(Object.keys(request.proposed) as (keyof ProfileInput)[]).map((field) => (

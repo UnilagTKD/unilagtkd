@@ -5,7 +5,7 @@ import { z } from "zod";
 import { compare, hash } from "bcryptjs";
 import { eq, and, ne, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { PROFILE_REVIEW_STAGES, profileReviewStages, type ProfileReviewStage } from "@/lib/verification-permissions";
+import { profileReviewStages, type ProfileReviewStage } from "@/lib/verification-permissions";
 import { canManageReceiptSignature } from "@/lib/exco";
 import { requireExcoPermission } from "@/lib/session";
 import { receiptSignatureSchema } from "@/lib/validation/receipt-signature";
@@ -135,15 +135,10 @@ async function reviewProfileChangeCore(requestId: string, stage: ProfileReviewSt
       const [request] = await tx.select().from(profileChangeRequests).where(eq(profileChangeRequests.id, requestId)).for("update");
       if (!request || request.status !== "pending") return { ok: false, error: "This request has already been reviewed or no longer exists." };
       if (request.userId === user.id) return { ok: false, error: "Another reviewer must approve your own profile changes." };
-      if (request.approvals[stage]) return { ok: false, error: "This approval step has already been completed." };
       const now = new Date();
       const reviewNote = note.trim() || null;
       if (decision === "approved") {
         const approvals = { ...request.approvals, [stage]: { reviewerId: user.id, at: now.toISOString(), ...(reviewNote ? { note: reviewNote } : {}) } };
-        if (!PROFILE_REVIEW_STAGES.every(step => approvals[step])) {
-          await tx.update(profileChangeRequests).set({ approvals }).where(eq(profileChangeRequests.id, requestId));
-          return { ok: true };
-        }
         const changes = profileChangeSchema.safeParse(request.proposed);
         if (!changes.success || !Object.keys(changes.data).length) throw new Error("Invalid profile changes");
         const [targetAccount] = await tx.select({ role: users.role, username: users.username }).from(users).where(eq(users.id, request.userId)).for("update");
@@ -172,10 +167,12 @@ async function reviewProfileChangeCore(requestId: string, stage: ProfileReviewSt
           await tx.update(users).set({ role: changes.data.membershipCategory === "alumni" ? "alumni" : "student" }).where(eq(users.id, request.userId));
           updateTag(PUBLIC_CONTENT_TAG);
         }
-        await tx.update(profileChangeRequests).set({ approvals }).where(eq(profileChangeRequests.id, requestId));
+        await tx.update(profileChangeRequests).set({ approvals, status: "approved", reviewedBy: user.id, reviewedAt: now, reviewNote })
+          .where(eq(profileChangeRequests.id, requestId));
+      } else {
+        await tx.update(profileChangeRequests).set({ status: "rejected", reviewedBy: user.id, reviewedAt: now, reviewNote })
+          .where(eq(profileChangeRequests.id, requestId));
       }
-      await tx.update(profileChangeRequests).set({ status: decision, reviewedBy: user.id, reviewedAt: now, reviewNote })
-        .where(eq(profileChangeRequests.id, requestId));
       return { ok: true };
     });
     if (result.ok) revalidatePath("/dashboard", "layout");
