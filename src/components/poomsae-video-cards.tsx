@@ -24,6 +24,7 @@ export function PoomsaeVideoCards() {
           src={embedUrl(active)}
           title={active.name}
           className="h-full w-full"
+          referrerPolicy="strict-origin-when-cross-origin"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowFullScreen
         />
