@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   beltById,
   buildPromotion,
-  criteriaFor,
   GRADING_CRITERIA,
   GRADING_DECISIONS,
   isGradingDecision,
@@ -94,7 +93,7 @@ export function CandidateScoring({
   }
 
   const promotion = buildPromotion(from, to);
-  const criteria = criteriaFor();
+  const criteria = GRADING_CRITERIA;
   const sitting = candidate.outcome !== "absent" && candidate.outcome !== "withdrawn";
 
   async function run(fn: () => Promise<unknown>) {
@@ -194,7 +193,10 @@ export function CandidateScoring({
 
       <div className="mt-4 rounded-lg border border-brand-blue/20 bg-blue-50/40 p-3">
         <h3 className="text-sm font-semibold text-brand-black">Coach behavioural assessment</h3>
-        <p className="mt-1 text-xs text-zinc-600">Only coaches and administrators can record these five-tenet marks. External examiners do not see them.</p>
+        <p className="mt-1 text-xs text-zinc-600">
+  Only coaches and administrators can record these behavioural marks.
+  External examiners do not see them.
+</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {BEHAVIOURAL_CRITERIA.map((criterion) => (
             <label key={criterion.id} className="flex items-center justify-between gap-3 rounded border border-black/5 bg-white p-2 text-xs">
@@ -205,13 +207,13 @@ export function CandidateScoring({
         </div>
       </div>
 
-      {candidate.externalMarks.length > 0 && (
+      {(candidate.externalMarks ?? []).length > 0 && (
         <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-blue-900">
             External examiner marks (reference only)
           </h3>
-          {candidate.externalMarks.map((mark, index) => {
-            const scores = Object.entries(mark.scores).filter(
+          {(candidate.externalMarks ?? []).map((mark, index) => {
+            const scores = Object.entries(mark.scores ?? {}).filter(
               ([, value]) => value !== null
             );
             return (
@@ -246,7 +248,7 @@ export function CandidateScoring({
         <>
           <div className="mt-4 overflow-x-auto">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-blue">Taekwondo examination report card · Technical</p>
-            <table className="w-full min-w-[440px] text-left text-sm">
+            <table className="w-full min-w-110 text-left text-sm">
               <thead className="text-xs uppercase tracking-wide text-zinc-500">
                 <tr>
                   <th className="py-2">Component</th>

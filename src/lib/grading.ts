@@ -319,11 +319,31 @@ export type CriterionScores = Partial<Record<GradingCriterionId, number | null>>
 
 /** Behaviour is assessed by club coaches, separately from technical examiner marks. */
 export const BEHAVIOURAL_CRITERIA = [
-  { id: "courtesy", label: "Courtesy & Respect", description: "Respectful conduct toward instructors, officials and fellow members." },
-  { id: "conduct", label: "Conduct & Appearance", description: "Honesty, sportsmanship and responsibility throughout the examination." },
-  { id: "leadership", label: "Leadership & Responsibility", description: "Focus and sustained effort when challenged." },
-  { id: "attitude", label: "Attitude & Discipline", description: "Composure, discipline and safe control of techniques." },
-  { id: "attendance", label: "Attendance & Punctuality", description: "Confidence, courage and positive determination." },
+  {
+    id: "courtesy",
+    label: "Courtesy & Respect",
+    description: "Respectful conduct toward instructors, officials and fellow members.",
+  },
+  {
+    id: "conduct",
+    label: "Conduct & Appearance",
+    description: "Honesty, sportsmanship and responsibility throughout the examination.",
+  },
+  {
+    id: "leadership",
+    label: "Leadership & Responsibility",
+    description: "Focus and sustained effort when challenged.",
+  },
+  {
+    id: "attitude",
+    label: "Attitude & Discipline",
+    description: "Composure, discipline and safe control of techniques.",
+  },
+  {
+    id: "attendance",
+    label: "Attendance & Punctuality",
+    description: "Consistent attendance, punctuality and commitment to training.",
+  },
 ] as const;
 
 export type BehaviouralCriterionId = (typeof BEHAVIOURAL_CRITERIA)[number]["id"];
