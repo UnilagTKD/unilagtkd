@@ -92,9 +92,13 @@ export default async function DashboardLayout({
   // An officer's post has one workspace named after the post. Its role-specific
   // tools live there rather than being repeated as separate sidebar pages.
   if (session.user.role === "exco" || session.user.role === "admin") {
-    if (session.user.role === "exco" || position) navLinks.splice(1, 0, {
+    if (session.user.role === "admin" || session.user.role === "exco") navLinks.splice(1, 0, {
       href: "/dashboard/exco",
-      label: position ? EXCO_POSITION_SHORT_LABELS[position] : "Executive Committee",
+      label: session.user.role === "admin"
+        ? "Exco Tools"
+        : position
+          ? EXCO_POSITION_SHORT_LABELS[position]
+          : "Executive Committee",
     });
   }
 

@@ -20,7 +20,7 @@ import {
 } from "@/lib/grading";
 import { hashToken } from "@/lib/tokens";
 import { capabilityTokenFromSlug } from "@/lib/record-slug";
-import { ExaminerMarksForm } from "./examiner-marks-form";
+import { ExaminerCandidateWorkspace } from "./examiner-candidate-workspace";
 
 export const metadata: Metadata = {
   title: "External Grading Examiner",
@@ -154,9 +154,9 @@ export default async function ExternalExaminerPage({
             {invite.gradingLocation && ` · ${invite.gradingLocation}`}
           </p>
           <p className="mt-4 text-sm text-zinc-600">
-            Welcome, {invite.examinerName}. Submit individual marks and optional notes for
-            each candidate. The club coach reviews these marks and records the final result;
-            this form does not calculate a total or pass/fail outcome.
+            Welcome, {invite.examinerName}. Choose the candidate you are examining, or open
+            several score sheets together. You can filter the list by the belt candidates are
+            attempting. The club coach records the final result.
           </p>
           <p className="mt-2 text-xs text-zinc-500">
             This event-only link expires {invite.expiresAt.toLocaleString()}.
@@ -168,25 +168,7 @@ export default async function ExternalExaminerPage({
             No candidates have been entered for this grading yet.
           </div>
         ) : (
-          forms.map(
-            (form) =>
-              form && (
-                <ExaminerMarksForm
-                  key={form.id}
-                  token={token}
-                  candidateId={form.id}
-                  candidateName={form.name}
-                  fromLabel={form.fromLabel}
-                  toLabel={form.toLabel}
-                  requiredPoomsae={form.requiredPoomsae}
-                  criteria={form.criteria}
-                  initialScores={form.initialScores}
-                  initialNotes={form.initialNotes}
-                  submittedAt={form.submittedAt}
-                  disabled={form.disabled}
-                />
-              )
-          )
+          <ExaminerCandidateWorkspace token={token} candidates={forms.filter((form): form is NonNullable<typeof form> => form !== null)} />
         )}
       </div>
     </main>

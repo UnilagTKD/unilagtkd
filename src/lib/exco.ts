@@ -112,26 +112,36 @@ const PERMISSIONS_BY_POSITION: Record<ExcoPosition, ExcoPermission[]> = {
   welfare_officer: ["members:view", "welfare:view", "leave:view_approved"],
 };
 
+const ADMIN_EXTRA_PERMISSIONS: ExcoPermission[] = [
+  "applications:manage",
+  "leave:review",
+  "password_resets:manage",
+];
+
 export function isExcoPosition(value: unknown): value is ExcoPosition {
   return EXCO_POSITIONS.includes(value as ExcoPosition);
 }
 
 export function canValidateMembershipFitness(role: UserRole, position: ExcoPosition | null) {
+  if (role === "admin") return true;
   return role === "coach" || (
-    (role === "exco" || role === "admin") &&
+    role === "exco" &&
     (position === "general_secretary" || position === "president")
   );
 }
 
 /**
- * Resolves what a user may do inside the exco dashboard. An exco member with
- * no office assigned yet falls back to the read-only base permissions.
+ * Resolves access to Exco tools. Admins receive the union of office
+ * permissions; Exco members receive only their assigned office's access.
  */
 export function excoPermissions(
   role: UserRole,
   position: ExcoPosition | null
 ): ExcoPermission[] {
-  if (role !== "exco" && !(role === "admin" && position)) return [];
+  if (role === "admin") {
+    return [...new Set([...Object.values(PERMISSIONS_BY_POSITION).flat(), ...ADMIN_EXTRA_PERMISSIONS])];
+  }
+  if (role !== "exco") return [];
 
   return position ? PERMISSIONS_BY_POSITION[position] : BASE_PERMISSIONS;
 }

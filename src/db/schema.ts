@@ -394,6 +394,7 @@ export const gradingExaminerInvites = pgTable(
       .references(() => gradingEvents.id, { onDelete: "cascade" }),
     examinerName: varchar("examiner_name", { length: 255 }).notNull(),
     examinerEmail: varchar("examiner_email", { length: 255 }).notNull(),
+    isChiefExaminer: boolean("is_chief_examiner").notNull().default(false),
     tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdBy: uuid("created_by").references(() => users.id),
@@ -437,6 +438,12 @@ export const gradingCandidates = pgTable(
     scoreKyukpa: integer("score_kyukpa"),
     scoreHoshinsul: integer("score_hoshinsul"),
     scoreTheory: integer("score_theory"),
+    // Coach-only behavioural assessment, kept separate from external examiner marks.
+    scoreCourtesy: integer("score_courtesy"),
+    scoreIntegrity: integer("score_integrity"),
+    scorePerseverance: integer("score_perseverance"),
+    scoreSelfControl: integer("score_self_control"),
+    scoreIndomitableSpirit: integer("score_indomitable_spirit"),
 
     // Legacy total field retained for existing records. New results leave it null.
     totalScore: numeric("total_score", { precision: 5, scale: 2 }),
@@ -521,6 +528,9 @@ export const dues = pgTable(
     gradingId: uuid("grading_id").references(() => gradingEvents.id, {
       onDelete: "set null",
     }),
+    gradingRequestId: uuid("grading_request_id").references(() => gradingRequests.id, {
+      onDelete: "set null",
+    }),
 
     amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
     paid: boolean("paid").notNull().default(false),
@@ -530,6 +540,7 @@ export const dues = pgTable(
     paymentClaimed: boolean("payment_claimed").notNull().default(false),
     paymentClaimedAt: timestamp("payment_claimed_at", { withTimezone: true }),
     paymentReference: varchar("payment_reference", { length: 150 }),
+    paymentReceiptData: text("payment_receipt_data"),
     paymentDeclinedAt: timestamp("payment_declined_at", { withTimezone: true }),
     paymentDeclinedBy: uuid("payment_declined_by").references(() => users.id),
     paymentDeclineReason: text("payment_decline_reason"),
@@ -538,6 +549,7 @@ export const dues = pgTable(
   (t) => [
     index("dues_user_id_idx").on(t.userId),
     index("dues_grading_id_idx").on(t.gradingId),
+    uniqueIndex("dues_grading_request_id_unique").on(t.gradingRequestId).where(sql`${t.gradingRequestId} is not null`),
     // Backs the Treasurer's pending-claims count, polled every 20s.
     index("dues_claimed_paid_idx").on(t.paymentClaimed, t.paid),
     // Backs the Treasurer dashboard's unpaid-charges list.

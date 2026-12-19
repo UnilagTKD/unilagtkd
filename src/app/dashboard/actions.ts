@@ -51,6 +51,7 @@ import { getBaseUrl } from "@/lib/site-url";
 import { validate, recordId, reviewNote, paymentReference, receiptNumber, paymentReportSchema, duesChargeSchema, trainingSessionSchema, announcementSchema, leaveRequestSchema } from "@/lib/validation/actions";
 import { rateLimit } from "@/lib/shared-rate-limit";
 import { securityLog } from "@/lib/security-log";
+import { receiptImageSchema } from "@/lib/validation/admission";
 import { z } from "zod";
 
 async function requireRole(allowed: UserRole[]) {
@@ -514,10 +515,11 @@ export async function getPendingClaimsCount() {
   return rows.length;
 }
 
-async function claimDuesPaymentCore(duesId: string, reference?: string) {
+async function claimDuesPaymentCore(duesId: string, receipt: string, reference?: string) {
   const session = await auth();
   if (!session?.user) throw new Error("Not authenticated");
   validate(recordId, duesId);
+  receipt = validate(receiptImageSchema, receipt);
   reference = validate(paymentReference, reference);
   if (!(await rateLimit(`payment-claim:${session.user.id}`, 20, 60 * 60_000)).allowed) throw new Error("Too many claims. Please try again later.");
 
@@ -537,6 +539,7 @@ async function claimDuesPaymentCore(duesId: string, reference?: string) {
       paymentClaimed: true,
       paymentClaimedAt: new Date(),
       paymentReference: reference || null,
+      paymentReceiptData: receipt,
     })
     .where(and(eq(dues.id, duesId), eq(dues.userId, session.user.id), eq(dues.paid, false), eq(dues.paymentClaimed, false))).returning({ id: dues.id });
   if (!updated) throw new Error("This charge is already paid or has a claim awaiting review.");
@@ -558,6 +561,7 @@ async function reportPaymentCore(data: {
   periodLabel: string;
   amount: string;
   reference?: string;
+  receipt: string;
 }) {
   const session = await auth();
   if (!session?.user) throw new Error("Not authenticated");
@@ -585,6 +589,7 @@ async function reportPaymentCore(data: {
     paymentClaimed: true,
     paymentClaimedAt: new Date(),
     paymentReference: data.reference?.trim() || null,
+    paymentReceiptData: data.receipt,
   });
 
   revalidatePath("/dashboard/payments");

@@ -30,7 +30,7 @@ import { CreateGradingForm } from "./create-grading-form";
 import { GradingRequestRow } from "./grading-request-row";
 
 export default async function CoachGradingPage() {
-  await requireRole(["coach"]);
+  await requireRole(["coach", "admin"]);
 
   const [
     { state: windowState, note: windowNote },

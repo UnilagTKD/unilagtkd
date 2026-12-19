@@ -1,3 +1,5 @@
+export const GRADING_APPLICATION_FEE = "10000.00";
+
 ﻿export type GradingFeeEvent = {
   id: string;
   title: string;

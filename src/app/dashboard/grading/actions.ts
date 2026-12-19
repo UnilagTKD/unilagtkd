@@ -5,13 +5,14 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { auth } from "@/auth";
 import { db } from "@/db";
-import { gradingRequests } from "@/db/schema";
+import { dues, gradingRequests, users } from "@/db/schema";
 import type { UserRole } from "@/types/next-auth";
 import { MEMBER_PAGE_ROLES } from "@/lib/roles";
 import { checkEligibility, beltById } from "@/lib/grading";
 import { getGradingWindow, loadEligibilityContext } from "@/lib/grading-data";
 import { validate, recordId, reviewNote } from "@/lib/validation/actions";
 import { rateLimit } from "@/lib/shared-rate-limit";
+import { GRADING_APPLICATION_FEE } from "@/lib/grading-fees";
 
 async function requireMember() {
   const session = await auth();
@@ -57,22 +58,34 @@ async function requestGradingCore(targetBeltId: string, note?: string) {
     throw new Error(verdict.blockers.map((b) => b.message).join(" "));
   }
 
-  const [existing] = await db
-    .select({ id: gradingRequests.id })
-    .from(gradingRequests)
-    .where(and(eq(gradingRequests.userId, user.id), eq(gradingRequests.status, "pending")))
-    .limit(1);
+  await db.transaction(async (tx) => {
+    const [account] = await tx.select({ id: users.id }).from(users)
+      .where(eq(users.id, user.id)).for("update");
+    if (!account) throw new Error("Member account not found.");
 
-  if (existing) {
-    throw new Error(
-      "You already have a grading request awaiting review. Withdraw it before making another."
-    );
-  }
+    const [existing] = await tx
+      .select({ id: gradingRequests.id })
+      .from(gradingRequests)
+      .where(and(eq(gradingRequests.userId, user.id), eq(gradingRequests.status, "pending")))
+      .limit(1);
 
-  await db.insert(gradingRequests).values({
-    userId: user.id,
-    targetBeltId,
-    note: note?.trim() || null,
+    if (existing) {
+      throw new Error(
+        "You already have a grading request awaiting review. Withdraw it before making another."
+      );
+    }
+
+    const [request] = await tx.insert(gradingRequests).values({
+      userId: user.id,
+      targetBeltId,
+      note: note?.trim() || null,
+    }).returning({ id: gradingRequests.id });
+    await tx.insert(dues).values({
+      userId: user.id,
+      gradingRequestId: request.id,
+      periodLabel: "Grading application fee",
+      amount: GRADING_APPLICATION_FEE,
+    });
   });
 
   revalidateGradingRequests();

@@ -12,9 +12,11 @@ import {
   isPromoting,
   rankById,
   MAX_CRITERION_SCORE,
+  BEHAVIOURAL_CRITERIA,
   OUTCOME_LABELS,
   OUTCOME_STYLES,
   type CriterionScores,
+  type BehaviouralScores,
   type GradingDecision,
   type GradingCriterionId,
 } from "@/lib/grading";
@@ -40,6 +42,7 @@ type Candidate = {
     scores: Record<GradingCriterionId, number | null>;
   }[];
   scores: Record<GradingCriterionId, number | null>;
+  behaviouralScores: BehaviouralScores;
   valid: boolean;
 };
 
@@ -52,6 +55,7 @@ export function CandidateScoring({
 }) {
   const router = useRouter();
   const [scores, setScores] = useState<CriterionScores>(candidate.scores);
+  const [behaviouralScores, setBehaviouralScores] = useState<BehaviouralScores>(candidate.behaviouralScores);
   const [notes, setNotes] = useState(candidate.examinerNotes ?? "");
   const [outcome, setOutcome] = useState<GradingDecision>(
     isGradingDecision(candidate.outcome) ? candidate.outcome : "pending"
@@ -188,6 +192,19 @@ export function CandidateScoring({
         </p>
       )}
 
+      <div className="mt-4 rounded-lg border border-brand-blue/20 bg-blue-50/40 p-3">
+        <h3 className="text-sm font-semibold text-brand-black">Coach behavioural assessment</h3>
+        <p className="mt-1 text-xs text-zinc-600">Only coaches and administrators can record these five-tenet marks. External examiners do not see them.</p>
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {BEHAVIOURAL_CRITERIA.map((criterion) => (
+            <label key={criterion.id} className="flex items-center justify-between gap-3 rounded border border-black/5 bg-white p-2 text-xs">
+              <span><span className="block font-medium text-brand-black">{criterion.label}</span><span className="text-zinc-500">{criterion.description}</span></span>
+              {readOnly ? <span className="font-semibold text-brand-black">{behaviouralScores[criterion.id] ?? "–"}/{MAX_CRITERION_SCORE}</span> : <input type="number" min={0} max={MAX_CRITERION_SCORE} step={1} value={behaviouralScores[criterion.id] ?? ""} onChange={(event) => setBehaviouralScores((current) => ({ ...current, [criterion.id]: event.target.value === "" ? null : Number(event.target.value) }))} className="w-16 rounded border border-zinc-300 px-2 py-1 text-sm" />}
+            </label>
+          ))}
+        </div>
+      </div>
+
       {candidate.externalMarks.length > 0 && (
         <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-blue-900">
@@ -228,6 +245,7 @@ export function CandidateScoring({
       ) : (
         <>
           <div className="mt-4 overflow-x-auto">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-blue">Taekwondo examination report card · Technical</p>
             <table className="w-full min-w-[440px] text-left text-sm">
               <thead className="text-xs uppercase tracking-wide text-zinc-500">
                 <tr>
@@ -341,6 +359,7 @@ export function CandidateScoring({
                       await saveCandidateScores({
                         candidateId: candidate.id,
                         scores,
+                        behaviouralScores,
                         outcome,
                         examinerNotes: notes,
                         awardedRankId: award || null,

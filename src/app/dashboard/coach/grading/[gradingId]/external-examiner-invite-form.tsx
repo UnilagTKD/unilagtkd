@@ -47,7 +47,7 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
       <h2 className="font-semibold text-brand-black">External Examiner</h2>
       <p className="mt-1 text-sm text-zinc-500">
         Invite an examiner to submit marks for this grading only. The private link expires
-        after 7 days; creating a new invite revokes the previous link.
+        after 7 days. You can invite several examiners and appoint one as chief below.
       </p>
 
       <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">

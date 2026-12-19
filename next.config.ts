@@ -23,6 +23,7 @@ const CSP = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  logging: { serverFunctions: false },
   poweredByHeader: false,
   productionBrowserSourceMaps: false,
   images: {

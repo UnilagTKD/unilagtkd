@@ -13,7 +13,7 @@ import {
   gradingExaminerInvites,
   gradingExaminerMarks,
 } from "@/db/schema";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import {
   gradingOptions,
   beltById,
@@ -31,13 +31,14 @@ import { CandidateScoring } from "./candidate-scoring";
 import { PublishGradingButton } from "./publish-grading-button";
 import { GradingFeeControl } from "./grading-fee-control";
 import { ExternalExaminerInviteForm } from "./external-examiner-invite-form";
+import { ExaminerRoster } from "./examiner-roster";
 
 export default async function GradingPanelPage({
   params,
 }: {
   params: Promise<{ gradingId: string }>;
 }) {
-  await requireRole(["coach"]);
+  await requireRole(["coach", "admin"]);
   const { gradingId: slug } = await params;
   const gradingId = recordIdFromSlug(slug);
   if (!gradingId) notFound();
@@ -75,6 +76,11 @@ export default async function GradingPanelPage({
         scoreKyukpa: gradingCandidates.scoreKyukpa,
         scoreHoshinsul: gradingCandidates.scoreHoshinsul,
         scoreTheory: gradingCandidates.scoreTheory,
+        scoreCourtesy: gradingCandidates.scoreCourtesy,
+        scoreIntegrity: gradingCandidates.scoreIntegrity,
+        scorePerseverance: gradingCandidates.scorePerseverance,
+        scoreSelfControl: gradingCandidates.scoreSelfControl,
+        scoreIndomitableSpirit: gradingCandidates.scoreIndomitableSpirit,
         outcome: gradingCandidates.outcome,
         examinerNotes: gradingCandidates.examinerNotes,
         overrideReason: gradingCandidates.eligibilityOverrideReason,
@@ -110,6 +116,7 @@ export default async function GradingPanelPage({
     readOnly ? new Map() : attendanceStatsByUser(),
     db
       .select({
+        inviteId: gradingExaminerInvites.id,
         candidateId: gradingExaminerMarks.candidateId,
         examinerName: gradingExaminerInvites.examinerName,
         examinerEmail: gradingExaminerInvites.examinerEmail,
@@ -149,6 +156,12 @@ export default async function GradingPanelPage({
     rows.push(mark);
     externalMarksByCandidate.set(mark.candidateId, rows);
   }
+  const examinerInvites = await db.select({ id: gradingExaminerInvites.id, name: gradingExaminerInvites.examinerName, email: gradingExaminerInvites.examinerEmail, isChief: gradingExaminerInvites.isChiefExaminer })
+    .from(gradingExaminerInvites)
+    .where(and(eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.revokedAt)))
+    .orderBy(desc(gradingExaminerInvites.createdAt));
+  const marksByInvite = new Map<string, number>();
+  for (const mark of externalMarkRows) marksByInvite.set(mark.inviteId, (marksByInvite.get(mark.inviteId) ?? 0) + 1);
 
   const outstandingByUser = new Map(duesRows.map((d) => [d.userId, d.outstanding]));
   const enteredIds = new Set(entered.map((c) => c.userId));
@@ -232,6 +245,13 @@ export default async function GradingPanelPage({
           kyukpa: c.scoreKyukpa,
           hoshinsul: c.scoreHoshinsul,
           theory: c.scoreTheory,
+        },
+        behaviouralScores: {
+          courtesy: c.scoreCourtesy,
+          integrity: c.scoreIntegrity,
+          perseverance: c.scorePerseverance,
+          selfControl: c.scoreSelfControl,
+          indomitableSpirit: c.scoreIndomitableSpirit,
         },
         valid: promotion !== null,
       };
@@ -328,6 +348,7 @@ export default async function GradingPanelPage({
       )}
 
       {!readOnly && <ExternalExaminerInviteForm gradingId={gradingId} />}
+      <ExaminerRoster gradingId={gradingId} examiners={examinerInvites.map((invite) => ({ ...invite, marksSubmitted: marksByInvite.get(invite.id) ?? 0 }))} />
 
       {!readOnly && (
         <div className="rounded-xl border border-black/10 bg-white p-6">

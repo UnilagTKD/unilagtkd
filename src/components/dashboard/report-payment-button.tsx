@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { reportPayment } from "@/app/dashboard/actions";
+import { PaymentReceiptUpload } from "./payment-receipt-upload";
 
 export function ReportPaymentButton() {
   const router = useRouter();
@@ -10,6 +11,7 @@ export function ReportPaymentButton() {
   const [periodLabel, setPeriodLabel] = useState("");
   const [amount, setAmount] = useState("");
   const [reference, setReference] = useState("");
+  const [receipt, setReceipt] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,11 +32,12 @@ export function ReportPaymentButton() {
     setSaving(true);
     setError(null);
     try {
-      await reportPayment({ periodLabel, amount, reference });
+      await reportPayment({ periodLabel, amount, reference, receipt });
       setOpen(false);
       setPeriodLabel("");
       setAmount("");
       setReference("");
+      setReceipt("");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -78,6 +81,7 @@ export function ReportPaymentButton() {
         />
       </label>
 
+      <PaymentReceiptUpload value={receipt} onChange={setReceipt} />
       {error && <p className="mt-2 text-xs text-brand-red">{error}</p>}
 
       <div className="mt-3 flex gap-3">

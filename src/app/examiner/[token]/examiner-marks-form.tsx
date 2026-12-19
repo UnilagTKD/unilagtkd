@@ -67,7 +67,8 @@ export function ExaminerMarksForm({
   return (
     <form onSubmit={submit} className="rounded-xl border border-black/10 bg-white p-5">
       <div>
-        <h2 className="font-semibold text-brand-black">{candidateName}</h2>
+        <p className="text-xs font-semibold uppercase tracking-wide text-brand-red">Taekwondo examination report card · Technical</p>
+        <h2 className="mt-1 font-semibold text-brand-black">{candidateName}</h2>
         <p className="mt-1 text-xs text-zinc-500">
           {fromLabel} &rarr; {toLabel}
         </p>

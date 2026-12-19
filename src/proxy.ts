@@ -9,6 +9,9 @@ import { contentSecurityPolicy } from "@/lib/security-headers";
 const DASHBOARD_PREFIXES: Record<string, string[]> = {
   "/dashboard/admin": ["admin"],
   "/dashboard/student": ["student", "exco"],
+  // Grading is managed by both coaches and administrators, while the rest of
+  // the coach workspace remains coach-only.
+  "/dashboard/coach/grading": ["coach", "admin"],
   "/dashboard/coach": ["coach"],
   "/dashboard/exco": ["exco", "admin"],
   "/dashboard/alumni": ["alumni"],

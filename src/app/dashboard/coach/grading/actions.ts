@@ -31,11 +31,14 @@ import {
   toDateInput,
   DEFAULT_WINDOW_DAYS,
   MAX_CRITERION_SCORE,
+  BEHAVIOURAL_CRITERIA,
   type CriterionScores,
+  type BehaviouralScores,
   type GradingDecision,
   type Rank,
 } from "@/lib/grading";
 import { getGradingWindow, loadEligibilityContext } from "@/lib/grading-data";
+import { lagosToday } from "@/lib/members";
 import { sendExternalExaminerInviteEmail } from "@/lib/email";
 import { getBaseUrl } from "@/lib/site-url";
 import { recordSlug } from "@/lib/record-slug";
@@ -51,9 +54,9 @@ import {
 // Server actions are reachable by direct POST, not only through the dashboard,
 // so every one of them re-checks the caller's role. `@/lib/session` exports a
 // `requireRole` that redirects, which is right for pages and wrong here.
-async function requireCoach() {
+async function requireGradingManager() {
   const session = await auth();
-  const allowed: UserRole[] = ["coach"];
+  const allowed: UserRole[] = ["coach", "admin"];
   if (!session?.user || !allowed.includes(session.user.role)) {
     throw new Error("Not authorized");
   }
@@ -88,7 +91,7 @@ export async function openGradingWindow(data: {
   closesAt?: string;
   note?: string;
 }) {
-  const user = await requireCoach();
+  const user = await requireGradingManager();
   data = validate(z.object({ opensAt: z.string().date().optional(), closesAt: z.string().date().optional(), note: reviewNote }).strict(), data);
   const today = new Date();
   const opensAt = data.opensAt || toDateInput(today);
@@ -117,7 +120,7 @@ export async function openGradingWindow(data: {
  * the window in `@/lib/grading`.
  */
 export async function closeGradingWindow() {
-  const user = await requireCoach();
+  const user = await requireGradingManager();
 
   const [window] = await db
     .select()
@@ -241,7 +244,7 @@ export async function createGrading(data: {
   notes?: string;
   fee?: string;
 }) {
-  const user = await requireCoach();
+  const user = await requireGradingManager();
   await requireOpenWindow();
   data = validate(z.object({ title: z.string().trim().min(1).max(255), date: z.string().date(), location: z.string().trim().max(255).optional(), notes: z.string().trim().max(10000).optional(), fee: z.string().max(20).optional() }).strict(), data);
   if (!data.title.trim()) throw new Error("A grading needs a title");
@@ -265,7 +268,7 @@ export async function createGrading(data: {
 }
 
 export async function cancelGrading(gradingId: string) {
-  await requireCoach();
+  await requireGradingManager();
 
   const grading = await loadOpenGrading(gradingId);
   if (grading.status === "published") {
@@ -328,15 +331,6 @@ export async function createExternalExaminerInvite(data: {
   const token = generateExaminerToken();
   const expiresAt = examinerTokenExpiry(7);
   await db.transaction(async (tx) => {
-    await tx
-      .update(gradingExaminerInvites)
-      .set({ revokedAt: new Date() })
-      .where(
-        and(
-          eq(gradingExaminerInvites.gradingId, grading.id),
-          isNull(gradingExaminerInvites.revokedAt)
-        )
-      );
     await tx.insert(gradingExaminerInvites).values({
       gradingId: grading.id,
       examinerName,
@@ -364,6 +358,24 @@ export async function createExternalExaminerInvite(data: {
     emailSent: emailResult.ok,
     emailError: emailResult.ok ? null : emailResult.error,
   };
+}
+
+/** One active examiner is identified as chief for a grading; every examiner keeps their own marks. */
+export async function appointChiefExaminer(gradingId: string, inviteId: string) {
+  await requireGradingManager();
+  validate(recordId, gradingId);
+  validate(recordId, inviteId);
+  const updated = await db.transaction(async (tx) => {
+    const [invite] = await tx.select({ id: gradingExaminerInvites.id })
+      .from(gradingExaminerInvites)
+      .where(and(eq(gradingExaminerInvites.id, inviteId), eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.revokedAt)))
+      .limit(1);
+    if (!invite) throw new Error("Choose an active examiner for this grading.");
+    await tx.update(gradingExaminerInvites).set({ isChiefExaminer: false }).where(eq(gradingExaminerInvites.gradingId, gradingId));
+    return tx.update(gradingExaminerInvites).set({ isChiefExaminer: true }).where(eq(gradingExaminerInvites.id, invite.id)).returning({ id: gradingExaminerInvites.id });
+  });
+  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
+  return { appointed: updated.length > 0 };
 }
 
 async function loadOpenGrading(gradingId: string) {
@@ -396,13 +408,13 @@ export async function registerGradingCandidate(data: {
   targetBeltId: string;
   overrideReason?: string;
 }) {
-  await requireCoach();
-  await requireOpenWindow();
+  await requireGradingManager();
   data = validate(z.object({ gradingId: recordId, userId: recordId, targetBeltId: z.string().min(1).max(50), overrideReason: reviewNote }).strict(), data);
   const grading = await loadOpenGrading(data.gradingId);
   if (grading.status === "published" || grading.status === "cancelled") {
     throw new Error(`Candidates cannot be added to a ${grading.status} grading`);
   }
+  if (grading.date !== lagosToday()) await requireOpenWindow();
 
   const target = beltById(data.targetBeltId);
   if (!target) throw new Error("Unknown target belt");
@@ -462,7 +474,7 @@ export async function registerGradingCandidate(data: {
 }
 
 export async function removeGradingCandidate(candidateId: string) {
-  await requireCoach();
+  await requireGradingManager();
 
   const candidate = await loadCandidate(candidateId);
   if (candidate.gradingStatus === "published") {
@@ -506,7 +518,7 @@ async function acceptGradingRequestCore(data: {
   overrideReason?: string;
   amount?: string;
 }) {
-  const user = await requireCoach();
+  const user = await requireGradingManager();
   data = validate(z.object({ requestId: recordId, gradingId: recordId, overrideReason: reviewNote, amount: z.string().max(20).optional() }).strict(), data);
   const amount = parseFee(data.amount);
   const request = await loadPendingRequest(data.requestId);
@@ -541,7 +553,7 @@ async function acceptGradingRequestCore(data: {
 }
 
 async function declineGradingRequestCore(requestId: string, reviewNote?: string) {
-  const user = await requireCoach();
+  const user = await requireGradingManager();
   if (reviewNote !== undefined && (typeof reviewNote !== "string" || reviewNote.length > 2000)) throw new Error("Review notes must be at most 2,000 characters.");
   await loadPendingRequest(requestId);
 
@@ -742,11 +754,12 @@ export async function saveExternalExaminerMarks(data: {
 export async function saveCandidateScores(data: {
   candidateId: string;
   scores: CriterionScores;
+  behaviouralScores?: BehaviouralScores;
   outcome: GradingDecision;
   examinerNotes?: string;
   awardedRankId?: string | null;
 }) {
-  const user = await requireCoach();
+  const user = await requireGradingManager();
   if (
     !data ||
     typeof data !== "object" ||
@@ -799,6 +812,20 @@ export async function saveCandidateScores(data: {
     scores[id] = value;
   }
 
+  const behaviouralScores: BehaviouralScores = {};
+  const suppliedBehavioural = data.behaviouralScores ?? {};
+  for (const criterion of BEHAVIOURAL_CRITERIA) {
+    const value = suppliedBehavioural[criterion.id];
+    if (value === null || value === undefined) {
+      behaviouralScores[criterion.id] = null;
+      continue;
+    }
+    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > MAX_CRITERION_SCORE) {
+      throw new Error(`${criterion.label} must be a whole number from 0 to ${MAX_CRITERION_SCORE}.`);
+    }
+    behaviouralScores[criterion.id] = value;
+  }
+
   let awardedRank: string | null = null;
   if (isPromoting(data.outcome)) {
     const chosen = data.awardedRankId
@@ -828,6 +855,11 @@ export async function saveCandidateScores(data: {
       scoreKyukpa: scores.kyukpa ?? null,
       scoreHoshinsul: scores.hoshinsul ?? null,
       scoreTheory: scores.theory ?? null,
+      scoreCourtesy: behaviouralScores.courtesy ?? null,
+      scoreIntegrity: behaviouralScores.integrity ?? null,
+      scorePerseverance: behaviouralScores.perseverance ?? null,
+      scoreSelfControl: behaviouralScores.selfControl ?? null,
+      scoreIndomitableSpirit: behaviouralScores.indomitableSpirit ?? null,
       totalScore: null,
       outcome: data.outcome,
       awardedRank,
@@ -859,7 +891,7 @@ export async function setCandidateAttendance(
   candidateId: string,
   state: "absent" | "withdrawn" | "reinstate"
 ) {
-  await requireCoach();
+  await requireGradingManager();
   if (!["absent", "withdrawn", "reinstate"].includes(state)) {
     throw new Error("Choose a valid candidate attendance state.");
   }
@@ -883,6 +915,11 @@ export async function setCandidateAttendance(
       scoreKyukpa: null,
       scoreHoshinsul: null,
       scoreTheory: null,
+      scoreCourtesy: null,
+      scoreIntegrity: null,
+      scorePerseverance: null,
+      scoreSelfControl: null,
+      scoreIndomitableSpirit: null,
       totalScore: null,
       examinerNotes: null,
       examinedAt: null,
@@ -906,7 +943,7 @@ export async function setCandidateAttendance(
  * this runs, so the panel can revise a mark without a member having seen it.
  */
 async function publishGradingCore(gradingId: string) {
-  const user = await requireCoach();
+  const user = await requireGradingManager();
 
   const grading = await loadOpenGrading(gradingId);
   if (grading.status === "published") throw new Error("This grading is already published");
@@ -1005,7 +1042,7 @@ function beltGradeText(rank: Rank): string {
  * first and price the grading afterwards.
  */
 export async function setGradingFee(gradingId: string, fee: string) {
-  await requireCoach();
+  await requireGradingManager();
 
   const parsed = parseFee(fee);
 

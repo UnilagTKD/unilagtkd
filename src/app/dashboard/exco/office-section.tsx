@@ -49,15 +49,11 @@ import { profileReviewStages } from "@/lib/verification-permissions";
 // single dashboard load bounded regardless.
 const UNPAID_DUES_LIMIT = 500;
 
-/**
- * The dashboard an exco post adds to a member's account. Their member
- * dashboard is untouched - holding office adds this one alongside it - and it
- * shows only what their post is accountable for.
- */
+/** Exco members see their office's tools; Admin can access every office tool. */
 export async function ExcoOfficeSection() {
   const { user, position, can } = await getExcoContext();
 
-  if (user.role !== "exco" && !(user.role === "admin" && position)) return null;
+  if (user.role !== "exco" && user.role !== "admin") return null;
 
   const canManageAnnouncements = can("announcements:manage");
   const canViewDues = can("dues:view");
@@ -73,7 +69,7 @@ export async function ExcoOfficeSection() {
   const canManageContactMessages = can("contact_messages:manage");
   const canManageContent = can("content:manage");
   const canReviewProfileChanges = profileReviewStages(user.role, position).length > 0;
-  const canValidateFitness = position === "president" || position === "general_secretary";
+  const canValidateFitness = user.role === "admin" || position === "president" || position === "general_secretary";
 
   const [
     allAnnouncements,
@@ -133,6 +129,7 @@ export async function ExcoOfficeSection() {
             paid: dues.paid,
             paymentClaimed: dues.paymentClaimed,
             paymentReference: dues.paymentReference,
+            paymentReceiptAvailable: sql<boolean>`${dues.paymentReceiptData} is not null`.mapWith(Boolean),
             paymentClaimedAt: dues.paymentClaimedAt,
             paymentDeclineReason: dues.paymentDeclineReason,
             receiptNo: dues.receiptNo,
@@ -428,6 +425,16 @@ export async function ExcoOfficeSection() {
                       <span className="ml-1 text-xs text-zinc-400">
                         (ref: {d.paymentReference})
                       </span>
+                    )}
+                    {d.paymentClaimed && d.paymentReceiptAvailable && (
+                      <Link
+                        href={`/api/payment-receipts/${d.id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="ml-2 text-xs font-medium text-brand-blue underline"
+                      >
+                        View receipt
+                      </Link>
                     )}
                   </span>
                   <div className="flex min-w-0 flex-wrap items-center gap-2">

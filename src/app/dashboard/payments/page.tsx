@@ -90,6 +90,16 @@ export default async function PaymentsPage() {
                   {!d.paid && d.paymentClaimed && d.paymentReference && (
                     <div className="text-xs text-zinc-400">Ref: {d.paymentReference}</div>
                   )}
+                  {!d.paid && d.paymentClaimed && d.paymentReceiptData && (
+                    <Link
+                      href={`/api/payment-receipts/${d.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-xs font-medium text-brand-blue underline"
+                    >
+                      View uploaded receipt
+                    </Link>
+                  )}
                 </div>
                 {d.paid ? (
                   <span className="flex flex-none items-center gap-2">

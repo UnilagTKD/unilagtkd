@@ -299,6 +299,18 @@ export type GradingCriterionId = (typeof GRADING_CRITERIA)[number]["id"];
 
 export type CriterionScores = Partial<Record<GradingCriterionId, number | null>>;
 
+/** Behaviour is assessed by club coaches, separately from technical examiner marks. */
+export const BEHAVIOURAL_CRITERIA = [
+  { id: "courtesy", label: "Courtesy", description: "Respectful conduct toward instructors, officials and fellow members." },
+  { id: "integrity", label: "Integrity", description: "Honesty, sportsmanship and responsibility throughout the examination." },
+  { id: "perseverance", label: "Perseverance", description: "Focus and sustained effort when challenged." },
+  { id: "selfControl", label: "Self-Control", description: "Composure, discipline and safe control of techniques." },
+  { id: "indomitableSpirit", label: "Indomitable Spirit", description: "Confidence, courage and positive determination." },
+] as const;
+
+export type BehaviouralCriterionId = (typeof BEHAVIOURAL_CRITERIA)[number]["id"];
+export type BehaviouralScores = Partial<Record<BehaviouralCriterionId, number | null>>;
+
 /** Every criterion is marked out of this. */
 export const MAX_CRITERION_SCORE = 10;
 

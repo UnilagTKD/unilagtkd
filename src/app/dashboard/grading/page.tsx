@@ -54,6 +54,11 @@ export default async function MemberGradingPage() {
           scoreKyukpa: gradingCandidates.scoreKyukpa,
           scoreHoshinsul: gradingCandidates.scoreHoshinsul,
           scoreTheory: gradingCandidates.scoreTheory,
+          scoreCourtesy: gradingCandidates.scoreCourtesy,
+          scoreIntegrity: gradingCandidates.scoreIntegrity,
+          scorePerseverance: gradingCandidates.scorePerseverance,
+          scoreSelfControl: gradingCandidates.scoreSelfControl,
+          scoreIndomitableSpirit: gradingCandidates.scoreIndomitableSpirit,
           gradingTitle: gradingEvents.title,
           gradingDate: gradingEvents.date,
         })
@@ -407,6 +412,13 @@ export default async function MemberGradingPage() {
                 ["Self-Defence", h.scoreHoshinsul],
                 ["Theory", h.scoreTheory],
               ].filter(([, v]) => v !== null) as [string, number][];
+              const behaviouralMarks = [
+                ["Courtesy", h.scoreCourtesy],
+                ["Integrity", h.scoreIntegrity],
+                ["Perseverance", h.scorePerseverance],
+                ["Self-Control", h.scoreSelfControl],
+                ["Indomitable Spirit", h.scoreIndomitableSpirit],
+              ].filter(([, v]) => v !== null) as [string, number][];
 
               return (
                 <li key={h.id} className="py-4">
@@ -435,6 +447,17 @@ export default async function MemberGradingPage() {
                           {label} {value}/{MAX_CRITERION_SCORE}
                         </span>
                       ))}
+                    </div>
+                  )}
+
+                  {behaviouralMarks.length > 0 && (
+                    <div className="mt-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-blue">Coach behavioural assessment</p>
+                      <div className="mt-1 flex flex-wrap gap-2 text-xs text-zinc-600">
+                        {behaviouralMarks.map(([label, value]) => (
+                          <span key={label} className="rounded bg-blue-50 px-2 py-0.5">{label} {value}/{MAX_CRITERION_SCORE}</span>
+                        ))}
+                      </div>
                     </div>
                   )}
 
