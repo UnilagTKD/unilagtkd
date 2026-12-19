@@ -199,6 +199,64 @@ async function chargeCandidate(gradingId: string, userId: string) {
   });
 }
 
+export async function deleteExternalExaminerInvite(inviteId: string) {
+  await requireGradingManager();
+
+  validate(recordId, inviteId);
+
+  await db.transaction(async (tx) => {
+    const [invite] = await tx
+      .select({
+        id: gradingExaminerInvites.id,
+        gradingId: gradingExaminerInvites.gradingId,
+        revokedAt: gradingExaminerInvites.revokedAt,
+      })
+      .from(gradingExaminerInvites)
+      .where(eq(gradingExaminerInvites.id, inviteId))
+      .limit(1);
+
+    if (!invite) {
+      throw new Error("Examiner invitation not found.");
+    }
+
+    if (invite.revokedAt) {
+      throw new Error("This examiner invitation has already been deleted.");
+    }
+
+    const [grading] = await tx
+      .select({ status: gradingEvents.status })
+      .from(gradingEvents)
+      .where(eq(gradingEvents.id, invite.gradingId))
+      .limit(1);
+
+    if (
+      !grading ||
+      grading.status === "published" ||
+      grading.status === "cancelled"
+    ) {
+      throw new Error("This grading cannot be modified.");
+    }
+
+    // Permanently delete all scores submitted by this examiner.
+    await tx
+      .delete(gradingExaminerMarks)
+      .where(eq(gradingExaminerMarks.inviteId, inviteId));
+
+    // Revoke the invitation and remove chief examiner status.
+    await tx
+      .update(gradingExaminerInvites)
+      .set({
+        revokedAt: new Date(),
+        isChiefExaminer: false,
+      })
+      .where(eq(gradingExaminerInvites.id, inviteId));
+  });
+
+  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
+
+  return { success: true };
+}
+
 /**
  * Charges a candidate a specific amount for a grading, overriding the
  * grading's standard fee for just this person - e.g. a coach settling on a

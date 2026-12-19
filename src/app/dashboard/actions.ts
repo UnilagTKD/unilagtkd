@@ -64,6 +64,7 @@ async function requireRole(allowed: UserRole[]) {
   return session.user;
 }
 
+
 /** Membership verification belongs to admin; leave approval belongs to coaches. */
 async function requireApplicationReviewer() { return requireRole(["admin"]); }
 async function requireLeaveReviewer() { return requireRole(["coach"]); }
@@ -248,6 +249,7 @@ async function appointAdminCore(userId: string) {
   revalidatePath("/dashboard", "layout");
   return { ok: true as const, changed: result.changed };
 }
+
 
 async function updateExcoPositionCore(userId: string, position: ExcoPosition | null) {
   const caller = await requireRole(["admin", "coach"]);
