@@ -769,34 +769,41 @@ export async function saveExternalExaminerMarks(data: {
   if (!hasScore) throw new Error("Enter at least one mark before submitting.");
   const notes = data.notes?.trim() || null;
 
-  const submittedAt = new Date();
-  await db
-    .insert(gradingExaminerMarks)
-    .values({
-      inviteId: invite.id,
-      candidateId: candidate.id,
-      scoreBasics: scores.basics ?? null,
-      scorePoomsae: scores.poomsae ?? null,
-      scoreKyorugi: scores.kyorugi ?? null,
-      scoreKyukpa: scores.kyukpa ?? null,
-      scoreHoshinsul: scores.hoshinsul ?? null,
-      scoreTheory: scores.theory ?? null,
+
+const submittedAt = new Date();
+
+const examinerScores = {
+  scorePoomsae: scores.poomsae ?? null,
+  scoreKyorugi: scores.kyorugi ?? null,
+  scoreKyukpa: scores.kyukpa ?? null,
+  scoreHoshinsul: scores.hoshinsul ?? null,
+  scoreTheory: scores.theory ?? null,
+  scoreHandTechniques: scores.handTechniques ?? null,
+  scoreKicks: scores.kicks ?? null,
+  scoreStances: scores.stances ?? null,
+  scoreCombinations: scores.combinations ?? null,
+};
+
+await db
+  .insert(gradingExaminerMarks)
+  .values({
+    inviteId: invite.id,
+    candidateId: candidate.id,
+    ...examinerScores,
+    notes,
+    submittedAt,
+  })
+  .onConflictDoUpdate({
+    target: [
+      gradingExaminerMarks.inviteId,
+      gradingExaminerMarks.candidateId,
+    ],
+    set: {
+      ...examinerScores,
       notes,
       submittedAt,
-    })
-    .onConflictDoUpdate({
-      target: [gradingExaminerMarks.inviteId, gradingExaminerMarks.candidateId],
-      set: {
-        scoreBasics: scores.basics ?? null,
-        scorePoomsae: scores.poomsae ?? null,
-        scoreKyorugi: scores.kyorugi ?? null,
-        scoreKyukpa: scores.kyukpa ?? null,
-        scoreHoshinsul: scores.hoshinsul ?? null,
-        scoreTheory: scores.theory ?? null,
-        notes,
-        submittedAt,
-      },
-    });
+    },
+  });
 
   if (invite.gradingStatus === "scheduled") {
     await db
@@ -903,28 +910,34 @@ export async function saveCandidateScores(data: {
   if (data.examinerNotes !== undefined && (typeof data.examinerNotes !== "string" || data.examinerNotes.length > 5000)) {
     throw new Error("Examiner notes must be 5,000 characters or fewer.");
   }
+await db
+  .update(gradingCandidates)
+  .set({
+    // Technical scores
+    scorePoomsae: scores.poomsae ?? null,
+    scoreKyorugi: scores.kyorugi ?? null,
+    scoreKyukpa: scores.kyukpa ?? null,
+    scoreHoshinsul: scores.hoshinsul ?? null,
+    scoreTheory: scores.theory ?? null,
+    scoreHandTechniques: scores.handTechniques ?? null,
+    scoreKicks: scores.kicks ?? null,
+    scoreStances: scores.stances ?? null,
+    scoreCombinations: scores.combinations ?? null,
 
-  await db
-    .update(gradingCandidates)
-    .set({
-      scoreBasics: scores.basics ?? null,
-      scorePoomsae: scores.poomsae ?? null,
-      scoreKyorugi: scores.kyorugi ?? null,
-      scoreKyukpa: scores.kyukpa ?? null,
-      scoreHoshinsul: scores.hoshinsul ?? null,
-      scoreTheory: scores.theory ?? null,
-      scoreCourtesy: behaviouralScores.courtesy ?? null,
-      scoreIntegrity: behaviouralScores.integrity ?? null,
-      scorePerseverance: behaviouralScores.perseverance ?? null,
-      scoreSelfControl: behaviouralScores.selfControl ?? null,
-      scoreIndomitableSpirit: behaviouralScores.indomitableSpirit ?? null,
-      totalScore: null,
-      outcome: data.outcome,
-      awardedRank,
-      examinerNotes: data.examinerNotes?.trim() || null,
-      examinedBy: user.id,
-      examinedAt: new Date(),
-    })
+    // Behavioural scores
+    scoreCourtesy: behaviouralScores.courtesy ?? null,
+    scoreConduct: behaviouralScores.conduct ?? null,
+    scoreLeadership: behaviouralScores.leadership ?? null,
+    scoreAttitude: behaviouralScores.attitude ?? null,
+    scoreAttendance: behaviouralScores.attendance ?? null,
+
+    totalScore: null,
+    outcome: data.outcome,
+    awardedRank,
+    examinerNotes: data.examinerNotes?.trim() || null,
+    examinedBy: user.id,
+    examinedAt: new Date(),
+  })
     .where(eq(gradingCandidates.id, data.candidateId));
 
   // First marks entered move the grading off "scheduled".
@@ -962,29 +975,37 @@ export async function setCandidateAttendance(
     throw new Error("This grading was cancelled");
   }
 
-  await db
-    .update(gradingCandidates)
-    .set({
-      outcome: state === "reinstate" ? "pending" : state,
-      awardedRank: null,
-      scoreBasics: null,
-      scorePoomsae: null,
-      scoreKyorugi: null,
-      scoreKyukpa: null,
-      scoreHoshinsul: null,
-      scoreTheory: null,
-      scoreCourtesy: null,
-      scoreIntegrity: null,
-      scorePerseverance: null,
-      scoreSelfControl: null,
-      scoreIndomitableSpirit: null,
-      totalScore: null,
-      examinerNotes: null,
-      examinedAt: null,
-      examinedBy: null,
-    })
-    .where(eq(gradingCandidates.id, candidateId));
+await db
+  .update(gradingCandidates)
+  .set({
+    outcome: state === "reinstate" ? "pending" : state,
+    awardedRank: null,
 
+    // Technical scores
+    scoreBasics: null, // Legacy field
+    scorePoomsae: null,
+    scoreKyorugi: null,
+    scoreKyukpa: null,
+    scoreHoshinsul: null,
+    scoreTheory: null,
+    scoreHandTechniques: null,
+    scoreKicks: null,
+    scoreStances: null,
+    scoreCombinations: null,
+
+    // Current behavioural scores
+    scoreCourtesy: null,
+    scoreConduct: null,
+    scoreLeadership: null,
+    scoreAttitude: null,
+    scoreAttendance: null,
+    
+    totalScore: null,
+    examinerNotes: null,
+    examinedAt: null,
+    examinedBy: null,
+  })
+  .where(eq(gradingCandidates.id, candidateId));
   revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
 }
 

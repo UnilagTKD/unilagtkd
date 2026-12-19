@@ -258,12 +258,6 @@ function ordinalSuffix(n: number): string {
 
 export const GRADING_CRITERIA = [
   {
-    id: "basics",
-    label: "Basics",
-    ko: "Gibon Dongjak",
-    description: "Stances, blocks, strikes and kicks performed on command.",
-  },
-  {
     id: "poomsae",
     label: "Poomsae",
     ko: "Poomsae",
@@ -290,8 +284,32 @@ export const GRADING_CRITERIA = [
   {
     id: "theory",
     label: "Theory & Terminology",
-    ko: "Iron",
+    ko: "Jisik",
     description: "Korean terminology, the five tenets, and Dojang etiquette.",
+  },
+  {
+    id: "handTechniques",
+    label: "Hand Techniques",
+    ko: "Makki, Chigi, Jireugi",
+    description: "Techniques using the hands, including punches and blocks.",
+  },
+  {
+    id: "kicks",
+    label: "Kicks",
+    ko: "Chagi",
+    description: "Techniques using the feet, including various kicking movements.",
+  },
+  {
+    id: "stances",
+    label: "Stances",
+    ko: "Seogi",
+    description: "Proper body positioning and balance.",
+  },
+  {
+    id: "combinations",
+    label: "Combinations",
+    ko: "Poom",
+    description: "Sequences of techniques performed in a specific order.",
   },
 ] as const;
 
@@ -301,11 +319,11 @@ export type CriterionScores = Partial<Record<GradingCriterionId, number | null>>
 
 /** Behaviour is assessed by club coaches, separately from technical examiner marks. */
 export const BEHAVIOURAL_CRITERIA = [
-  { id: "courtesy", label: "Courtesy", description: "Respectful conduct toward instructors, officials and fellow members." },
-  { id: "integrity", label: "Integrity", description: "Honesty, sportsmanship and responsibility throughout the examination." },
-  { id: "perseverance", label: "Perseverance", description: "Focus and sustained effort when challenged." },
-  { id: "selfControl", label: "Self-Control", description: "Composure, discipline and safe control of techniques." },
-  { id: "indomitableSpirit", label: "Indomitable Spirit", description: "Confidence, courage and positive determination." },
+  { id: "courtesy", label: "Courtesy & Respect", description: "Respectful conduct toward instructors, officials and fellow members." },
+  { id: "conduct", label: "Conduct & Appearance", description: "Honesty, sportsmanship and responsibility throughout the examination." },
+  { id: "leadership", label: "Leadership & Responsibility", description: "Focus and sustained effort when challenged." },
+  { id: "attitude", label: "Attitude & Discipline", description: "Composure, discipline and safe control of techniques." },
+  { id: "attendance", label: "Attendance & Punctuality", description: "Confidence, courage and positive determination." },
 ] as const;
 
 export type BehaviouralCriterionId = (typeof BEHAVIOURAL_CRITERIA)[number]["id"];

@@ -432,6 +432,10 @@ export const gradingCandidates = pgTable(
     awardedRank: varchar("awarded_rank", { length: 30 }),
 
     // Panel marks, 0-10 each. Criteria are suggestions, not scoring rules.
+    scoreHandTechniques: integer("score_hand_techniques"),
+    scoreKicks: integer("score_kicks"),
+    scoreStances: integer("score_stances"),
+    scoreCombinations: integer("score_combinations"),
     scoreBasics: integer("score_basics"),
     scorePoomsae: integer("score_poomsae"),
     scoreKyorugi: integer("score_kyorugi"),
@@ -440,11 +444,10 @@ export const gradingCandidates = pgTable(
     scoreTheory: integer("score_theory"),
     // Coach-only behavioural assessment, kept separate from external examiner marks.
     scoreCourtesy: integer("score_courtesy"),
-    scoreIntegrity: integer("score_integrity"),
-    scorePerseverance: integer("score_perseverance"),
-    scoreSelfControl: integer("score_self_control"),
-    scoreIndomitableSpirit: integer("score_indomitable_spirit"),
-
+    scoreConduct: integer("score_conduct"),
+    scoreLeadership: integer("score_leadership"),
+    scoreAttitude: integer("score_attitude"),
+    scoreAttendance: integer("score_attendance"),
     // Legacy total field retained for existing records. New results leave it null.
     totalScore: numeric("total_score", { precision: 5, scale: 2 }),
     outcome: gradingOutcomeEnum("outcome").notNull().default("pending"),

@@ -1,6 +1,5 @@
-ALTER TABLE grading_candidates
-  ADD COLUMN IF NOT EXISTS score_courtesy integer,
-  ADD COLUMN IF NOT EXISTS score_integrity integer,
-  ADD COLUMN IF NOT EXISTS score_perseverance integer,
-  ADD COLUMN IF NOT EXISTS score_self_control integer,
-  ADD COLUMN IF NOT EXISTS score_indomitable_spirit integer;
+ALTER TABLE grading_examiner_marks
+  ADD COLUMN score_hand_techniques integer,
+  ADD COLUMN score_kicks integer,
+  ADD COLUMN score_stances integer,
+  ADD COLUMN score_combinations integer;
