@@ -122,7 +122,7 @@ export default async function DashboardLayout({
           className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-4 text-sm font-medium"
         />
         <div className="flex-none border-t border-white/15 p-4">
-          <div className="mb-3 break-words text-xs text-blue-100">
+          <div className="mb-3 wrap-break-words text-xs text-blue-100">
             Signed in as <span className="font-medium text-white">{session.user.email}</span>
             <br />
             Role: <span className="uppercase text-blue-100">{session.user.role}</span>
@@ -151,7 +151,7 @@ export default async function DashboardLayout({
           role={session.user.role}
           signOutAction={signOutAction}
         />
-        <main id="main-content" className="min-w-0 break-words p-4 sm:p-6 lg:p-8">
+        <main id="main-content" className="min-w-0 wrap-break-words p-4 sm:p-6 lg:p-8">
           <p className="mb-4 text-lg font-semibold text-brand-black print:hidden">
             {displayName ? `Welcome, ${displayName}` : "Welcome"}
           </p>
