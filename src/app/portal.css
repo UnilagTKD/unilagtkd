@@ -645,6 +645,19 @@
 @keyframes ui-grow { from { transform: scaleX(0); } }
 @keyframes ui-ring { from { stroke-dashoffset: var(--ring-length); } }
 @keyframes ui-fade { from { opacity: 0; } }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+@keyframes ui-loader-in { from { width: 0; margin-right: -0.4rem; border-width: 0; opacity: 0; } }
+@keyframes ui-open { from { opacity: 0; transform: translateY(-8px) scale(0.985); } }
+@keyframes ui-swap { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ui-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ui-shake {
+  15% { transform: translateX(-10px); }
+  35% { transform: translateX(8px); }
+  55% { transform: translateX(-6px); }
+  75% { transform: translateX(3px); }
+}
+@keyframes ui-login-pop { 45% { transform: scale(1.14); } }
+@keyframes ui-nudge { 25% { transform: translateX(-4px); } 60% { transform: translateX(3px); } }
 @keyframes ui-belt-pop {
   0% { transform: scale(0.97) translateY(3px); }
   55% { transform: scale(1.035) translateY(-2px); }
