@@ -1,3 +1,5 @@
+import { PillTabs } from "@/components/portal/pill-tabs";
+import { ToolTiles } from "@/components/portal/tool-tiles";
 import { SessionExpiryRefresh } from "@/components/dashboard/session-expiry-refresh";
 import { sessionExpiresAt } from "@/lib/training-session";
 import Link from "next/link";
@@ -76,27 +78,20 @@ export default async function CoachDashboardPage() {
   return (
     <div className="max-w-4xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-brand-black">Coach</h1>
+        <h1 className="ui-title">Coach</h1>
         <p className="text-sm text-zinc-500">Roster, schedule, and attendance</p>
       </div>
 
-      <nav aria-label="Coach tools" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {[
-          ["/dashboard/coach/members", "Members", "View and manage member records."],
-          ["/dashboard/coach/attendance", "Attendance", "Manage periods and session archives."],
-          ["/dashboard/coach/grading", "Grading", "Record grading decisions."],
-          ["/dashboard/membership-fitness", "Fitness tests", "Record members' fitness scores."],
-          ["/dashboard/coach/exco", "Exco appointments", "Manage executive appointments."],
-          ["/dashboard/coach/admins", "Admin appointments", "Manage administrator appointments."],
-          ["/dashboard/reports", "Monthly summaries", "Review club reports."],
-          ["/dashboard/messages", "Contact messages", "Read public contact messages."],
-        ].map(([href, title, description]) => (
-          <Link key={href} href={href} className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400">
-            <h2 className="font-semibold text-brand-blue">{title}</h2>
-            <p className="mt-1 text-xs text-zinc-600">{description}</p>
-          </Link>
-        ))}
-      </nav>
+      <ToolTiles label="Coach tools" tiles={[
+        { href: "/dashboard/coach/members", title: "Members", description: "View and manage member records." },
+        { href: "/dashboard/coach/attendance", title: "Attendance", description: "Manage periods and session archives." },
+        { href: "/dashboard/coach/grading", title: "Grading", description: "Record grading decisions." },
+        { href: "/dashboard/membership-fitness", title: "Fitness tests", description: "Record members' fitness scores." },
+        { href: "/dashboard/coach/exco", title: "Exco appointments", description: "Manage executive appointments." },
+        { href: "/dashboard/coach/admins", title: "Admin appointments", description: "Manage administrator appointments." },
+        { href: "/dashboard/reports", title: "Monthly summaries", description: "Review club reports." },
+        { href: "/dashboard/messages", title: "Contact messages", description: "Read public contact messages." },
+      ]} />
       {activeSession && <SessionExpiryRefresh deadline={sessionExpiresAt(activeSession).toISOString()} />}
       {activeSession && (
         <SessionCheckInQr sessionId={activeSession.id} title={activeSession.title} />
@@ -104,41 +99,16 @@ export default async function CoachDashboardPage() {
 
 
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
+      <PillTabs label="Coach workspace" tabs={[
+        { id: "sessions", label: "Sessions", panel: (<div className="ui-card p-6">
         <div className="flex items-center justify-between">
-          <h2 className="font-semibold text-brand-black">Training Sessions</h2>
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">Training Sessions</h2>
           {period && <CreateSessionForm />}
         </div>
         <SessionsList sessions={sessions} />
         <p className="mt-3 text-sm text-zinc-500">{period ? `Monitoring: ${period.name}` : "Start an attendance period before adding sessions."} <Link href="/dashboard/coach/attendance" className="font-medium text-brand-blue">Manage periods and archives &rarr;</Link></p>
-      </div>
-
-      <div className="rounded-xl border border-black/10 bg-white p-6">
-        <h2 className="font-semibold text-brand-black">Announcements</h2>
-        <p className="text-xs text-zinc-500">
-          Posted by Exco. Read-only here — replies or questions go through the
-          usual club channels.
-        </p>
-        {coachAnnouncements.length === 0 ? (
-          <p className="mt-3 text-sm text-zinc-500">No announcements yet.</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-black/5">
-            {coachAnnouncements.map((a) => (
-              <li key={a.id} className="py-3">
-                <div className="text-sm font-semibold text-brand-black">{a.title}</div>
-                <p className="mt-1 text-sm text-zinc-600">{a.body}</p>
-                <span className="mt-1 inline-block text-xs uppercase tracking-wide text-zinc-400">
-                  {new Date(a.createdAt).toLocaleDateString()}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <Link href="/dashboard/coach/exco" className="inline-block rounded-full border border-brand-red px-4 py-2 text-sm font-semibold text-brand-red">Exco appointments</Link>
-
-      <LeaveRequestsPanel
+      </div>) },
+        { id: "leave", label: "Leave", count: leaveRows.filter((r) => r.status === "pending").length, panel: (<LeaveRequestsPanel
         reviewerId={coach.id}
         requests={leaveRows.map((r) => ({
           id: r.id,
@@ -151,9 +121,8 @@ export default async function CoachDashboardPage() {
           status: r.status,
           reviewNotes: r.reviewNotes,
         }))}
-      />
-
-      <MemberRegister
+      />) },
+        { id: "register", label: "Register", count: roster.length, panel: (<MemberRegister
         note="Everyone on the training register, with contact, grading, and sub-committee details."
         rows={roster.map((r) => ({
           id: r.id,
@@ -166,7 +135,30 @@ export default async function CoachDashboardPage() {
           beltGrade: r.beltGrade,
           subCommitteeName: r.subCommitteeName,
         }))}
-      />
+      />) },
+        { id: "announcements", label: "Announcements", count: coachAnnouncements.length, panel: (<div className="ui-card p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Announcements</h2>
+        <p className="text-xs text-zinc-500">
+          Posted by Exco. Read-only here — replies or questions go through the
+          usual club channels.
+        </p>
+        {coachAnnouncements.length === 0 ? (
+          <p className="mt-3 text-sm text-zinc-500">No announcements yet.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-(--ui-line)">
+            {coachAnnouncements.map((a) => (
+              <li key={a.id} className="py-3">
+                <div className="text-sm font-semibold text-brand-black">{a.title}</div>
+                <p className="mt-1 text-sm text-zinc-600">{a.body}</p>
+                <span className="mt-1 inline-block text-sm text-zinc-600">
+                  {new Date(a.createdAt).toLocaleDateString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>) },
+      ]} />
     </div>
   );
 }
