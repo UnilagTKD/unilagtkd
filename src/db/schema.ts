@@ -85,12 +85,13 @@ export const gradingStatusEnum = pgEnum("grading_status", [
   "published",
   "cancelled",
 ]);
-// The coach records a manual result; "pending" is unresolved, while "absent"
-// and "withdrawn" carry no marks.
+// "trial_pass" is a pass the coach or admin gave although the marks fell short.
+// "pending" is unresolved; "absent" and "withdrawn" carry no marks.
 export const gradingOutcomeEnum = pgEnum("grading_outcome", [
   "pending",
   "distinction",
   "pass",
+  "trial_pass",
   "fail",
   "absent",
   "withdrawn",
