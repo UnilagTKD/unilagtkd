@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { expectOk } from "@/lib/expect-ok";
 import { createExternalExaminerInvite } from "../actions";
 
 export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string }) {
@@ -26,11 +27,9 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
     setCopyMessage(null);
 
     try {
-      const result = await createExternalExaminerInvite({
-        gradingId,
-        examinerName,
-        examinerEmail,
-      });
+      const result = expectOk(
+        await createExternalExaminerInvite({ gradingId, examinerName, examinerEmail })
+      );
       setInvite(result);
       setExaminerName("");
       setExaminerEmail("");
@@ -43,11 +42,11 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
   }
 
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
-      <h2 className="font-semibold text-brand-black">External Examiner</h2>
+    <div className="ui-card p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-brand-black">External Examiner</h2>
       <p className="mt-1 text-sm text-zinc-500">
-        Invite an examiner to submit marks for this grading only. The private link expires
-        after 7 days. You can invite several examiners and appoint one as chief below.
+        Invite an examiner to submit marks for this grading only. The private link works
+        for at least 7 days and until two days after the grading. You can invite several examiners and appoint one as chief below.
       </p>
 
       <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -58,7 +57,7 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
             maxLength={255}
             value={examinerName}
             onChange={(event) => setExaminerName(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-normal text-zinc-900"
+            className="ui-field mt-1 w-full px-3 py-2 text-sm font-normal text-zinc-900"
           />
         </label>
         <label className="text-sm font-medium text-zinc-700">
@@ -69,14 +68,14 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
             maxLength={255}
             value={examinerEmail}
             onChange={(event) => setExaminerEmail(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-normal text-zinc-900"
+            className="ui-field mt-1 w-full px-3 py-2 text-sm font-normal text-zinc-900"
           />
         </label>
         <div className="sm:col-span-2">
           <button
             type="submit"
             disabled={busy}
-            className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="ui-btn ui-btn-primary px-4 py-2 text-sm"
           >
             {busy ? "Creating link..." : "Create and email link"}
           </button>
