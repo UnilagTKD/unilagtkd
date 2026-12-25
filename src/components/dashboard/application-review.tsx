@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { reviewApplication } from "@/app/dashboard/actions";
 import type { ApplicationReviewData as Application } from "@/lib/application-review-data";
+import { Button } from "@/components/portal/button";
 
 export function ApplicationReview({ application }: { application: Application }) {
   const router = useRouter();
@@ -121,32 +122,30 @@ export function ApplicationReview({ application }: { application: Application })
       {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
 
       <div className="mt-3 flex gap-3">
-        <button
-          type="button"
+        <Button type="button"
+          busy={submitting === "approved"}
           disabled={
             submitting !== null ||
             (application.paymentStatus !== "confirmed" &&
               application.paymentStatus !== "not_required")
           }
           onClick={() => decide("approved")}
-          className="ui-btn ui-btn-primary px-4 py-1.5 text-xs"
+          className="ui-btn-primary px-4 py-1.5 text-xs"
         >
-          {submitting === "approved"
-            ? "Approving..."
-            : application.paymentStatus === "confirmed"
-              ? "Approve"
-              : application.paymentStatus === "not_required"
-                ? "Approve with unpaid dues"
-                : "Awaiting payment confirmation"}
-        </button>
-        <button
+          {application.paymentStatus === "confirmed"
+            ? "Approve"
+            : application.paymentStatus === "not_required"
+              ? "Approve with unpaid dues"
+              : "Awaiting payment confirmation"}
+        </Button>
+        <Button busy={submitting === "rejected"}
           type="button"
           disabled={submitting !== null}
           onClick={() => decide("rejected")}
-          className="ui-btn ui-btn-quiet px-4 py-1.5 text-xs"
+          className="ui-btn-quiet px-4 py-1.5 text-xs"
         >
           {submitting === "rejected" ? "Rejecting..." : "Reject"}
-        </button>
+        </Button>
       </div>
     </div>
   );
