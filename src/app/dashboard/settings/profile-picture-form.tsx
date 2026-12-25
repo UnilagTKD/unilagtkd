@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PhotoUpload } from "@/components/form/photo-upload";
 import { updateOwnProfilePicture } from "./actions";
+import { Button } from "@/components/portal/button";
 
 export function ProfilePictureForm({ initialPicture }: { initialPicture: string }) {
   const router = useRouter();
@@ -59,14 +60,14 @@ export function ProfilePictureForm({ initialPicture }: { initialPicture: string 
       />
       {error && <p role="alert" className="text-sm text-brand-red">{error}</p>}
       {saved && <p role="status" className="text-sm text-green-700">Profile picture updated.</p>}
-      <button
+      <Button busy={saving} saved={saved}
         type="button"
         onClick={savePicture}
         disabled={!changed || uploading || saving}
-        className="ui-btn ui-btn-primary px-6 py-2.5 text-sm"
+        className="ui-btn-primary px-6 py-2.5 text-sm"
       >
         {saving ? "Saving..." : "Save picture"}
-      </button>
+      </Button>
     </section>
   );
 }
