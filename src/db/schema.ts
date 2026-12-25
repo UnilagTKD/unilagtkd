@@ -526,6 +526,27 @@ export const gradingExaminerMarks = pgTable(
   ]
 ).enableRLS();
 
+// Who changed what on a grading, and when. Rows are only ever added.
+export const gradingHistory = pgTable(
+  "grading_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    gradingId: uuid("grading_id")
+      .notNull()
+      .references(() => gradingEvents.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id"),
+    // Null for external examiners, who have no account.
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    actorName: varchar("actor_name", { length: 255 }).notNull(),
+    action: varchar("action", { length: 60 }).notNull(),
+    summary: text("summary").notNull(),
+    // Marks before and after, for changes to marks.
+    details: jsonb("details").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("grading_history_grading_id_idx").on(t.gradingId, t.createdAt), serverOnlyPolicy()]
+).enableRLS();
+
 // A student's self-nomination for grading, made while a grading window is
 // open. A coach accepts (which enters them into a specific grading event as a
 // grading_candidates row) or declines it.
