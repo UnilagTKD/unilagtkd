@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { PhotoUpload } from "@/components/form/photo-upload";
 import { saveReceiptSignature } from "./actions";
+import { Button } from "@/components/portal/button";
 export function ReceiptSignatureSettings({ initialSignatureUrl }: { initialSignatureUrl: string }) {
   const [signature, setSignature] = useState(initialSignatureUrl);
   const [saving, setSaving] = useState(false);
@@ -23,6 +24,6 @@ export function ReceiptSignatureSettings({ initialSignatureUrl }: { initialSigna
     <PhotoUpload value={signature} onChange={value => { setSignature(value); setSaved(false); setError(null); }} itemLabel="Signature" previewAlt="Receipt signature preview" previewClassName="object-contain bg-white p-1" noValueLabel={"No signature\nuploaded"} helpText="Your saved signature will be printed on receipts you issue." />
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     {saved && <p role="status" className="text-sm text-green-700">Receipt signature saved. You can now issue receipts.</p>}
-    <button type="submit" disabled={saving || !signature} className="ui-btn ui-btn-primary w-full px-5 py-2.5 text-sm sm:w-auto">{saving ? "Saving..." : "Save Receipt Signature"}</button>
+    <Button busy={saving} saved={saved} type="submit" disabled={saving || !signature} className="ui-btn-primary w-full px-5 py-2.5 text-sm sm:w-auto">{saving ? "Saving..." : "Save Receipt Signature"}</Button>
   </form>;
 }
