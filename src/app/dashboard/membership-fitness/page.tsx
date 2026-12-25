@@ -5,6 +5,7 @@ import { memberProfiles, membershipFitness, users } from "@/db/schema";
 import { canValidateMembershipFitness } from "@/lib/exco";
 import { getExcoContext } from "@/lib/session";
 import { FitnessForm } from "./fitness-form";
+import { Select } from "@/components/portal/select";
 
 export default async function MembershipFitnessPage({ searchParams }: { searchParams: Promise<{ member?: string }> }) {
   const { user, position } = await getExcoContext();
@@ -23,10 +24,10 @@ export default async function MembershipFitnessPage({ searchParams }: { searchPa
       <form action="/dashboard/membership-fitness" className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 text-sm">
           Member
-          <select name="member" required defaultValue={selected?.id ?? ""} className="mt-1 block w-full rounded-lg border p-2">
+          <Select name="member" required defaultValue={selected?.id ?? ""} className="mt-1 block w-full rounded-lg border p-2">
             <option value="" disabled>Select a member</option>
             {members.map(({ id, name, email }) => <option key={id} value={id}>{name} ({email})</option>)}
-          </select>
+          </Select>
         </label>
         <button type="submit" className="ui-btn bg-brand-blue text-white px-4 py-2 text-sm">Open scores</button>
       </form>
