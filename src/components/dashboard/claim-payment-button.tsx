@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { claimDuesPayment } from "@/app/dashboard/actions";
 import { PaymentReceiptUpload } from "./payment-receipt-upload";
+import { Button } from "@/components/portal/button";
 
 export function ClaimPaymentButton({ duesId }: { duesId: string }) {
   const router = useRouter();
@@ -35,7 +36,7 @@ export function ClaimPaymentButton({ duesId }: { duesId: string }) {
         catch (err) { setError(err instanceof Error ? err.message : "Could not submit your claim."); }
         finally { setSaving(false); }
       }}
-      className="flex flex-wrap items-center gap-2"
+      className="ui-open flex flex-wrap items-center gap-2"
     >
       <input
         aria-label="Transfer reference"
@@ -47,13 +48,13 @@ export function ClaimPaymentButton({ duesId }: { duesId: string }) {
       />
       <PaymentReceiptUpload value={receipt} onChange={setReceipt} />
       {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
-      <button
+      <Button
         type="submit"
-        disabled={saving}
-        className="ui-btn ui-btn-primary px-3 py-1 text-xs"
+        busy={saving}
+        className="ui-btn-primary px-3 py-1 text-xs"
       >
         {saving ? "..." : "Verify"}
-      </button>
+      </Button>
       <button
         type="button"
         onClick={() => setOpen(false)}
