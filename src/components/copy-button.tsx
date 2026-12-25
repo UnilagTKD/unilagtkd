@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CheckMark } from "@/components/portal/button";
 
 export function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -19,7 +20,9 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
       }}
       className="text-xs font-medium text-brand-blue hover:underline"
     >
-      {copied ? "Copied!" : label}
+      <span key={String(copied)} className={copied ? "ui-swap-in" : undefined}>
+        {copied ? <><CheckMark /> Copied</> : label}
+      </span>
     </button>
   );
 }
