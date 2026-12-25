@@ -163,6 +163,20 @@ export function awardableRanks(belt: Belt): Rank[] {
   return belt.id === "black" ? ranksIn(belt).slice(0, 1) : ranksIn(belt);
 }
 
+/**
+ * The ranks a coach or admin may award with a pass, lowest first: any geup above
+ * the candidate's own, whichever belt they were entered for. Dan grades are
+ * certified outside the club, so those still come one at a time, from Red.
+ */
+export function awardChoices(from: Rank): Rank[] {
+  const belt = beltOf(from).id;
+  const next = nextRank(from);
+  if (belt === "black") return next ? [next] : [];
+  return RANKS.filter(
+    (rank) => rank.order > from.order && (!rank.externallyCertified || (belt === "red" && rank.id === "1st-dan"))
+  );
+}
+
 /** The next grade up in the same colour: the senior stripe, or the next Dan. */
 export function nextInBelt(rank: Rank): Rank | null {
   const next = nextRank(rank);
@@ -568,7 +582,7 @@ export type Promotion = {
   isDouble: boolean;
   /** Every form across the belts covered. */
   requiredPoomsae: string[];
-  /** The grades the panel may award inside `to`, lowest first. */
+  /** The grades this entry is for, lowest first. The panel may award another: see `awardChoices`. */
   awardable: Rank[];
   /** Combined time-in-grade for every belt covered. */
   minMonthsRequired: number;
