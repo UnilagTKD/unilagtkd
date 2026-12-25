@@ -3,7 +3,7 @@
 export function GradingFees({ events }: { events: GradingFeeEvent[] }) {
   return (
     <div className="rounded-lg border border-zinc-200 bg-white p-3 text-sm">
-      <h3 className="font-semibold text-brand-black">Grading fees</h3>
+      <h3 className="text-lg font-semibold tracking-tight text-brand-black">Grading fees</h3>
       {events.length === 0 ? (
         <p className="mt-1 text-zinc-600">The grading date and fee have not been announced yet. Your coach will confirm them.</p>
       ) : (
