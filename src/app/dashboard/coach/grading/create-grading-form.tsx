@@ -4,11 +4,12 @@ import { recordSlug } from "@/lib/record-slug";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { expectOk } from "@/lib/expect-ok";
 import { Field, inputClass } from "@/components/form/fields";
 import { toDateInput } from "@/lib/grading";
 import { createGrading } from "./actions";
 
-export function CreateGradingForm() {
+export function CreateGradingForm({ lastDate }: { lastDate: string | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -20,13 +21,13 @@ export function CreateGradingForm() {
     setError(null);
     const form = new FormData(e.currentTarget);
     try {
-      const { id } = await createGrading({
+      const { id } = expectOk(await createGrading({
         title: String(form.get("title")),
         date: String(form.get("date")),
         location: String(form.get("location") || ""),
         notes: String(form.get("notes") || ""),
         fee: String(form.get("fee") || ""),
-      });
+      }));
       setOpen(false);
       router.push(`/dashboard/coach/grading/${recordSlug(String(form.get("title")), id)}`);
     } catch (err) {
@@ -41,7 +42,7 @@ export function CreateGradingForm() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
       >
         + New Grading
       </button>
@@ -51,7 +52,7 @@ export function CreateGradingForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="w-full space-y-4 rounded-xl border border-black/10 bg-white p-5"
+      className="ui-card w-full space-y-4 p-5"
     >
       <Field label="Title">
         <input
@@ -67,6 +68,8 @@ export function CreateGradingForm() {
             type="date"
             name="date"
             required
+            min={toDateInput(new Date())}
+            max={lastDate ?? undefined}
             defaultValue={toDateInput(new Date())}
             className={inputClass}
           />
@@ -97,14 +100,14 @@ export function CreateGradingForm() {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Creating..." : "Create Grading"}
         </button>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>
