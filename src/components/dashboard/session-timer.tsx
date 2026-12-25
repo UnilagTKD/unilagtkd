@@ -38,5 +38,5 @@ export function SessionTimer({ signOutAction }: { signOutAction: () => Promise<v
       document.removeEventListener("visibilitychange", tick);
     };
   }, []);
-  return <div className={`mb-4 rounded-lg border p-3 text-xs print:hidden ${remaining <= 120 ? "border-red-300 bg-red-50 text-red-800" : "border-blue-100 bg-blue-50 text-blue-900"}`} role="timer" aria-label="Inactivity logout countdown">Automatic logout after inactivity: <strong>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</strong>. Using this page resets the 15-minute timer.</div>;
+  return <div className={`rounded-full border px-3 py-1.5 text-xs transition-colors duration-200 print:hidden ${remaining <= 120 ? "border-red-300 bg-red-50 text-red-800" : "border-(--ui-line) bg-white text-zinc-600"}`} role="timer" aria-label="Inactivity logout countdown" title="You are signed out after 15 minutes without activity. Using the page resets this.">{remaining <= 120 ? "Still there? Signing out in " : "Auto sign-out "}<strong className="tabular-nums">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</strong></div>;
 }
