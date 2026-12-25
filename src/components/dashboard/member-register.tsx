@@ -20,9 +20,9 @@ export function MemberRegister({
   note?: string;
 }) {
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
+    <div className="ui-card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-semibold text-brand-black">Member Register ({rows.length})</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Member Register ({rows.length})</h2>
         <DownloadMembersButton rows={rows} />
       </div>
       <p className="mt-1 text-xs text-zinc-500">{note}</p>
@@ -30,28 +30,28 @@ export function MemberRegister({
       {/* Mobile: stacked cards, no horizontal scrolling required. */}
       <div className="mt-4 space-y-3 sm:hidden">
         {rows.map((row) => (
-          <div key={row.id} className="rounded-lg border border-black/10 p-3 text-sm">
+          <div key={row.id} className="rounded-xl border border-(--ui-line) p-3 text-sm">
             <div className="font-medium text-brand-black">{row.name}</div>
             <div className="mt-1 text-xs text-zinc-500">{row.email}</div>
             {row.phone && <div className="text-xs text-zinc-500">{row.phone}</div>}
             <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
               <div>
-                <dt className="text-zinc-400">Category</dt>
+                <dt className="text-zinc-500">Category</dt>
                 <dd className="text-zinc-700">{row.membershipCategory?.replace("_", " ") ?? "-"}</dd>
               </div>
               <div>
-                <dt className="text-zinc-400">Department / Level</dt>
+                <dt className="text-zinc-500">Department / Level</dt>
                 <dd className="text-zinc-700">
                   {row.department ?? "-"}
                   {row.levelYear ? ` (${row.levelYear})` : ""}
                 </dd>
               </div>
               <div>
-                <dt className="text-zinc-400">Belt</dt>
+                <dt className="text-zinc-500">Belt</dt>
                 <dd className="text-zinc-700">{row.beltGrade ?? "-"}</dd>
               </div>
               <div>
-                <dt className="text-zinc-400">Sub-Committee</dt>
+                <dt className="text-zinc-500">Sub-Committee</dt>
                 <dd className="text-zinc-700">{row.subCommitteeName ?? "Unassigned"}</dd>
               </div>
             </dl>
@@ -65,7 +65,7 @@ export function MemberRegister({
       {/* Desktop / tablet: table. */}
       <div className="mt-4 hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="text-xs uppercase tracking-wide text-zinc-500">
+          <thead className="text-sm text-zinc-600">
             <tr>
               <th className="py-2">Name</th>
               <th className="py-2">Contact</th>
@@ -75,7 +75,7 @@ export function MemberRegister({
               <th className="py-2">Sub-Committee</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-black/5">
+          <tbody className="divide-y divide-(--ui-line)">
             {rows.map((row) => (
               <tr key={row.id}>
                 <td className="py-2 font-medium text-brand-black">{row.name}</td>
