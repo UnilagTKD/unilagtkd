@@ -1,0 +1,47 @@
+/* Portal design layer: shared by every signed-in dashboard and the examiner
+   score sheet. Lives in `components` so Tailwind utilities still win. */
+:root {
+  --ui-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ui-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ui-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ui-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --ui-page: #f3f4fa;
+  --ui-line: #dfe1ee;
+  --ui-tint: #e9ebf8;
+  --ui-shadow: 0 1px 2px rgb(10 18 104 / 0.05), 0 8px 24px -16px rgb(10 18 104 / 0.18);
+}
+
+@layer components {
+  /* ---- Surfaces ---- */
+  .ui-card {
+    border: 1px solid var(--ui-line);
+    border-radius: 1.125rem;
+    background: #fff;
+    box-shadow: var(--ui-shadow);
+  }
+  .ui-title {
+    font-size: 1.75rem;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    color: var(--brand-black);
+  }
+  .ui-stat-value {
+    font-size: 1.75rem;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--brand-black);
+  }
+  .ui-tile {
+    position: relative;
+    display: block;
+    border: 1px solid var(--ui-line);
+    border-radius: 1.125rem;
+    background: #fff;
+    transition: transform 160ms var(--ui-ease-out), border-color 160ms ease;
+  }
+  .ui-tile:active { transform: scale(0.98); }
+}
