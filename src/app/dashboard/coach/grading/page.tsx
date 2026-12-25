@@ -11,20 +11,22 @@ import {
   gradingCandidates,
   gradingRequests,
 } from "@/db/schema";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   gradingOptions,
   beltById,
   resolveRank,
   rankLabel,
   checkEligibility,
+  gradingStage,
+  targetLabel,
   GRADING_STATUS_LABELS,
   GRADING_STATUS_STYLES,
 } from "@/lib/grading";
 import { ATTENDANCE_THRESHOLDS } from "@/lib/constants";
 import { attendanceStatsByUser } from "@/lib/attendance-data";
 import { describeAttendance, explainExclusions } from "@/lib/attendance";
-import { getGradingWindow, loadEligibilityContext } from "@/lib/grading-data";
+import { getGradingWindow, loadEligibilityContext, NOT_A_GRADING_FEE } from "@/lib/grading-data";
 import { GradingWindowControl } from "./grading-window-control";
 import { CreateGradingForm } from "./create-grading-form";
 import { GradingRequestRow } from "./grading-request-row";
@@ -48,6 +50,7 @@ export default async function CoachGradingPage() {
           date: gradingEvents.date,
           location: gradingEvents.location,
           status: gradingEvents.status,
+          submittedAt: gradingEvents.submittedAt,
           fee: gradingEvents.fee,
           candidates: sql<number>`count(${gradingCandidates.id})`.mapWith(Number),
         })
@@ -77,13 +80,14 @@ export default async function CoachGradingPage() {
           outstanding: sql<number>`count(${dues.id})`.mapWith(Number),
         })
         .from(dues)
-        .where(eq(dues.paid, false))
+        .where(and(eq(dues.paid, false), NOT_A_GRADING_FEE))
         .groupBy(dues.userId),
       db
         .select({
           id: gradingRequests.id,
           userId: gradingRequests.userId,
           targetBeltId: gradingRequests.targetBeltId,
+          gradingId: gradingRequests.gradingId,
           note: gradingRequests.note,
           fullName: memberProfiles.fullName,
           email: users.email,
@@ -99,18 +103,25 @@ export default async function CoachGradingPage() {
   const outstandingByUser = new Map(duesRows.map((d) => [d.userId, d.outstanding]));
 
   const openGradingsList = gradings
-    .filter((g) => g.status === "scheduled" || g.status === "in_progress")
+    .filter((g) => (g.status === "scheduled" || g.status === "in_progress") && !g.submittedAt)
     .map((g) => ({ id: g.id, title: g.title, fee: g.fee }));
 
   const gradingRequestRows = await Promise.all(
     pendingRequests.map(async (r) => {
       const context = await loadEligibilityContext(r.userId);
       const target = beltById(r.targetBeltId);
-      const verdict = context && target ? checkEligibility({ ...context, target }) : null;
+      const event = gradings.find((g) => g.id === r.gradingId);
+      const asOf = event ? new Date(event.date) : undefined;
+      const verdict = context && target ? checkEligibility({ ...context, target, asOf }) : null;
       return {
         id: r.id,
         studentName: r.fullName ?? r.email,
-        targetLabel: target ? target.name : "an unknown belt",
+        requestedGradingId: r.gradingId,
+        targetLabel: target
+          ? context
+            ? targetLabel(context.currentRank, target)
+            : target.name
+          : "an unknown belt",
         note: r.note,
         eligible: verdict?.eligible ?? false,
         blockers: verdict?.blockers.map((b) => b.message) ?? [],
@@ -165,25 +176,25 @@ export default async function CoachGradingPage() {
   return (
     <div className="max-w-5xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-brand-black">Grading</h1>
+        <h1 className="ui-title">Grading</h1>
         <p className="text-sm text-zinc-500">
           Belt promotion testing. Open a grading period when one is approaching, enter
-          candidates, mark them, then publish to apply the promotions.
+          candidates and mark them. A second coach or admin then approves and publishes the results.
         </p>
       </div>
 
       <GradingWindowControl state={windowState} note={windowNote} />
 
       {gradingRequestRows.length > 0 && (
-        <div className="rounded-xl border border-black/10 bg-white p-6">
-          <h2 className="font-semibold text-brand-black">
+        <div className="ui-card p-6">
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">
             Grading Requests ({gradingRequestRows.length})
           </h2>
           <p className="mt-1 text-sm text-zinc-500">
             Self-nominations from members while the window is open. Accept enters them into an
             existing grading; decline sends them back with an optional reason.
           </p>
-          <ul className="mt-2 divide-y divide-black/5">
+          <ul className="mt-2 divide-y divide-(--ui-line)">
             {gradingRequestRows.map((r) => (
               <GradingRequestRow
                 key={r.id}
@@ -193,6 +204,7 @@ export default async function CoachGradingPage() {
                 note={r.note}
                 eligible={r.eligible}
                 blockers={r.blockers}
+                requestedGradingId={r.requestedGradingId}
                 openGradings={openGradingsList}
               />
             ))}
@@ -201,32 +213,32 @@ export default async function CoachGradingPage() {
       )}
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-black/10 border-t-4 border-t-brand-blue bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">Eligible Now</div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">{readyCount}</div>
+        <div className="ui-card p-5">
+          <div className="text-sm text-zinc-600">Eligible Now</div>
+          <div className="ui-stat-value mt-1">{readyCount}</div>
           <div className="mt-1 text-xs text-zinc-500">
             Meet every requirement for their next rank
           </div>
         </div>
-        <div className="rounded-xl border border-black/10 border-t-4 border-t-brand-red bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">Double Eligible</div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">{doubleCount}</div>
+        <div className="ui-card p-5">
+          <div className="text-sm text-zinc-600">Double Eligible</div>
+          <div className="ui-stat-value mt-1">{doubleCount}</div>
           <div className="mt-1 text-xs text-zinc-500">
             Clear the {ATTENDANCE_THRESHOLDS.varsityRosterPool}% bar for a two-rank jump
           </div>
         </div>
-        <div className="rounded-xl border border-black/10 border-t-4 border-t-brand-blue bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">Open Gradings</div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">{openGradings}</div>
+        <div className="ui-card p-5">
+          <div className="text-sm text-zinc-600">Open Gradings</div>
+          <div className="ui-stat-value mt-1">{openGradings}</div>
           <div className="mt-1 text-xs text-zinc-500">Scheduled or being marked</div>
         </div>
       </div>
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
+      <div className="ui-card p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold text-brand-black">Gradings</h2>
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">Gradings</h2>
           {windowState.open ? (
-            <CreateGradingForm />
+            <CreateGradingForm lastDate={windowState.closesAt} />
           ) : (
             <span className="text-xs text-zinc-500">
               Open a grading period to schedule one.
@@ -236,7 +248,7 @@ export default async function CoachGradingPage() {
         {gradings.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">No gradings have been held yet.</p>
         ) : (
-          <ul className="mt-4 divide-y divide-black/5 text-sm">
+          <ul className="mt-4 divide-y divide-(--ui-line) text-sm">
             {gradings.map((g) => (
               <li key={g.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div>
@@ -249,13 +261,13 @@ export default async function CoachGradingPage() {
                 </div>
                 <div className="flex items-center gap-3">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${GRADING_STATUS_STYLES[g.status]}`}
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${GRADING_STATUS_STYLES[gradingStage(g.status, g.submittedAt)]}`}
                   >
-                    {GRADING_STATUS_LABELS[g.status]}
+                    {GRADING_STATUS_LABELS[gradingStage(g.status, g.submittedAt)]}
                   </span>
                   <Link
                     href={`/dashboard/coach/grading/${recordSlug(g.title, g.id)}`}
-                    className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-zinc-50"
+                    className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs text-brand-black"
                   >
                     {g.status === "published" ? "View Results" : "Open Panel"}
                   </Link>
@@ -266,8 +278,8 @@ export default async function CoachGradingPage() {
         )}
       </div>
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
-        <h2 className="font-semibold text-brand-black">Who Can Grade ({candidates.length})</h2>
+      <div className="ui-card p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Who Can Grade ({candidates.length})</h2>
         <p className="mt-1 text-sm text-zinc-500">
           Requirements are checked against live attendance and dues, as at today. A blocked
           member can still be entered from a grading panel, with a recorded reason.
@@ -276,7 +288,7 @@ export default async function CoachGradingPage() {
         {candidates.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">No approved students yet.</p>
         ) : (
-          <ul className="mt-4 divide-y divide-black/5">
+          <ul className="mt-4 divide-y divide-(--ui-line)">
             {candidates.map((c) => (
               <li key={c.id} className="py-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -321,7 +333,7 @@ export default async function CoachGradingPage() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-brand-black">
-                            {o.target.name}
+                            {targetLabel(c.rank, o.target)}
                           </span>
                           <span
                             className={`rounded-full px-2 py-0.5 font-medium ${
@@ -330,20 +342,20 @@ export default async function CoachGradingPage() {
                                 : "bg-zinc-200 text-zinc-600"
                             }`}
                           >
-                            {o.isDouble ? "Double" : "Single"}
+                            {o.isDouble ? "Double" : o.promotion.steps === 0 ? "Same belt" : "Next belt"}
                           </span>
                         </div>
                         <div className="mt-1 text-zinc-500">
-                          Poomsae guidance: {o.promotion.requiredPoomsae.join(" + ") || "no form"}
+                          Poomsae: {o.promotion.requiredPoomsae.join(" + ") || "no form"}
                         </div>
                         {o.eligible ? (
                           <div className="mt-1 font-medium text-green-700">
-                            No eligibility guidance warnings
+                            Meets every requirement
                           </div>
                         ) : (
                           <>
                             <div className="mt-1 font-medium text-yellow-900">
-                              Guidance only; coach discretion
+                              Requirements not met; needs a written reason
                             </div>
                             <ul className="mt-1 list-inside list-disc text-zinc-700">
                               {o.blockers.map((b) => (
