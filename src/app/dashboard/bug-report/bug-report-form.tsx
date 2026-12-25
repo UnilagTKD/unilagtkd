@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Field, inputClass } from "@/components/form/fields";
 import { submitBugReport } from "./actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function BugReportForm() {
   const [submitted, setSubmitted] = useState(false);
@@ -69,11 +71,11 @@ export function BugReportForm() {
           />
         </Field>
         <Field label="Impact">
-          <select name="severity" defaultValue="medium" className={inputClass}>
+          <Select name="severity" defaultValue="medium" className={inputClass}>
             <option value="low">Low — minor inconvenience</option>
             <option value="medium">Medium — feature is partly affected</option>
             <option value="high">High — cannot use an important feature</option>
-          </select>
+          </Select>
         </Field>
       </div>
       <Field label="What happened?">
@@ -103,13 +105,13 @@ export function BugReportForm() {
         include passwords, payment-card details, or other sensitive information.
       </p>
       {error && <p role="alert" className="text-sm text-brand-red">{error}</p>}
-      <button
+      <Button
         type="submit"
-        disabled={submitting}
-        className="ui-btn ui-btn-primary px-6 py-2.5 text-sm"
+        busy={submitting}
+        className="ui-btn-primary px-6 py-2.5 text-sm"
       >
         {submitting ? "Sending..." : "Submit bug report"}
-      </button>
+      </Button>
     </form>
   );
 }
