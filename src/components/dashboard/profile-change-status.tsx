@@ -3,7 +3,7 @@ import type { profileChangeRequests } from "@/db/schema";
 import { ProfileApprovalChecklist } from "./profile-approval-checklist";
 export function ProfileChangeStatus({ request }: { request: typeof profileChangeRequests.$inferSelect }) {
   return (
-    <section className="space-y-3 rounded-xl border border-zinc-200 bg-white p-4 sm:p-6">
+    <section className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-4 sm:p-6">
       <h2 className="font-semibold">Profile change request: {request.status}</h2>
       <p className="text-sm text-zinc-600">{request.status === "pending" ? "Your changes take effect when any one authorized reviewer approves them." : request.status === "approved" ? "These changes were approved and applied to your profile." : "These changes were rejected."}</p>
       {request.status === "pending" && <ProfileApprovalChecklist approvals={request.approvals} />}
