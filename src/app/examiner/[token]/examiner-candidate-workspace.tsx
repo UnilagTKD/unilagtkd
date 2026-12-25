@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import type { CriterionScores, GradingCriterionId } from "@/lib/grading";
 import { ExaminerMarksForm } from "./examiner-marks-form";
+import { Select } from "@/components/portal/select";
 
 type Criterion = {
   id: GradingCriterionId;
@@ -54,10 +55,10 @@ export function ExaminerCandidateWorkspace({ token, candidates }: { token: strin
           </div>
           <label className="block text-sm font-medium text-zinc-700">
             Target belt
-            <select value={belt} onChange={(event) => setBelt(event.target.value)} className="ui-field mt-1 block min-w-48 bg-white px-3 py-2 font-normal text-zinc-900">
+            <Select value={belt} onChange={(event) => setBelt(event.target.value)} className="ui-field mt-1 block min-w-48 bg-white px-3 py-2 font-normal text-zinc-900">
               <option value="all">All target belts</option>
               {targetBelts.map((target) => <option key={target} value={target}>{target}</option>)}
-            </select>
+            </Select>
           </label>
         </div>
 
