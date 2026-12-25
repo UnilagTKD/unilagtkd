@@ -30,7 +30,7 @@ export function LeaveRequestReview({ requestId }: { requestId: string }) {
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         placeholder="Note to the member (optional)"
-        className="w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-xs"
+        className="ui-field w-full px-3 py-1.5 text-xs"
       />
       <div className="flex gap-2">
         <button
@@ -45,7 +45,7 @@ export function LeaveRequestReview({ requestId }: { requestId: string }) {
           type="button"
           disabled={saving}
           onClick={() => decide("rejected")}
-          className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-60"
+          className="ui-btn ui-btn-quiet px-3 py-1 text-xs hover:bg-zinc-100"
         >
           Decline
         </button>
