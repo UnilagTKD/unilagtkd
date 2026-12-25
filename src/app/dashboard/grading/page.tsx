@@ -3,23 +3,26 @@ import { requireRole } from "@/lib/session";
 import { MEMBER_PAGE_ROLES } from "@/lib/roles";
 import { db } from "@/db";
 import { gradingEvents, gradingCandidates, gradingRequests, dues } from "@/db/schema";
-import { and, asc, desc, eq, ne, isNotNull, inArray, gte } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, inArray, gte } from "drizzle-orm";
 import {
   checkEligibility,
   gradingOptions,
   rankById,
   rankLabel,
   beltById,
-  beltOf,
   criteriaFor,
+  defaultNotExamined,
+  rankLabelWithStripe,
+  targetLabel,
   OUTCOME_LABELS,
   OUTCOME_STYLES,
-  MAX_CRITERION_SCORE,
 } from "@/lib/grading";
-import { getGradingWindow, loadEligibilityContext } from "@/lib/grading-data";
+import { getGradingWindow, loadEligibilityContext, loadReportCard } from "@/lib/grading-data";
+import { ReportCard } from "@/components/dashboard/report-card";
 import { ATTENDANCE_THRESHOLDS } from "@/lib/constants";
+import { BeltPath } from "@/components/portal/belt-path";
 import { GradingFees } from "@/components/dashboard/grading-fees";
-import { toDateInput } from "@/lib/dates";
+import { lagosToday } from "@/lib/members";
 import { RequestGradingButton } from "./request-grading-button";
 import { WithdrawRequestButton } from "./withdraw-request-button";
 
@@ -47,18 +50,7 @@ export default async function MemberGradingPage() {
           toBelt: gradingCandidates.toBelt,
           awardedRank: gradingCandidates.awardedRank,
           outcome: gradingCandidates.outcome,
-          examinerNotes: gradingCandidates.examinerNotes,
-          scoreBasics: gradingCandidates.scoreBasics,
-          scorePoomsae: gradingCandidates.scorePoomsae,
-          scoreKyorugi: gradingCandidates.scoreKyorugi,
-          scoreKyukpa: gradingCandidates.scoreKyukpa,
-          scoreHoshinsul: gradingCandidates.scoreHoshinsul,
-          scoreTheory: gradingCandidates.scoreTheory,
-          scoreCourtesy: gradingCandidates.scoreCourtesy,
-          scoreIntegrity: gradingCandidates.scoreIntegrity,
-          scorePerseverance: gradingCandidates.scorePerseverance,
-          scoreSelfControl: gradingCandidates.scoreSelfControl,
-          scoreIndomitableSpirit: gradingCandidates.scoreIndomitableSpirit,
+          certificateNo: gradingCandidates.externalCertificateNo,
           gradingTitle: gradingEvents.title,
           gradingDate: gradingEvents.date,
         })
@@ -84,7 +76,11 @@ export default async function MemberGradingPage() {
         .from(gradingCandidates)
         .innerJoin(gradingEvents, eq(gradingEvents.id, gradingCandidates.gradingId))
         .where(
-          and(eq(gradingCandidates.userId, user.id), ne(gradingEvents.status, "published"))
+          and(
+            eq(gradingCandidates.userId, user.id),
+            inArray(gradingEvents.status, ["scheduled", "in_progress"]),
+            inArray(gradingCandidates.outcome, ["pending", "distinction", "pass", "trial_pass", "fail"])
+          )
         )
         .orderBy(desc(gradingEvents.date)),
       db
@@ -106,12 +102,16 @@ export default async function MemberGradingPage() {
         .where(and(eq(dues.userId, user.id), isNotNull(dues.gradingId))),
       db.select({ id: gradingEvents.id, title: gradingEvents.title, date: gradingEvents.date, fee: gradingEvents.fee })
         .from(gradingEvents)
-        .where(and(inArray(gradingEvents.status, ["scheduled", "in_progress"]), gte(gradingEvents.date, toDateInput(new Date()))))
+        .where(and(inArray(gradingEvents.status, ["scheduled", "in_progress"]), isNull(gradingEvents.submittedAt), gte(gradingEvents.date, lagosToday())))
         .orderBy(asc(gradingEvents.date)),
     ]);
 
   const chargeByGrading = new Map(
     gradingCharges.filter((c) => c.gradingId).map((c) => [c.gradingId as string, c])
+  );
+
+  const cards = new Map(
+    await Promise.all(history.map(async (h) => [h.id, (await loadReportCard(h.id))?.sheet] as const))
   );
 
   const options = context ? gradingOptions(context) : [];
@@ -126,7 +126,7 @@ export default async function MemberGradingPage() {
   return (
     <div className="max-w-3xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-brand-black">Grading</h1>
+        <h1 className="ui-title">Grading</h1>
         <p className="text-sm text-zinc-500">
           Your belt progression, what the next rank asks of you, and where you stand against
           it.
@@ -134,7 +134,7 @@ export default async function MemberGradingPage() {
       </div>
 
       <div
-        className={`rounded-xl border p-5 ${
+        className={`rounded-2xl border p-5 ${
           windowState.open
             ? "border-green-200 bg-green-50"
             : windowState.phase === "upcoming"
@@ -160,13 +160,13 @@ export default async function MemberGradingPage() {
         {!windowState.open && (
           <p className="mt-1 text-xs text-zinc-500">
             Your coaches open a grading period when one is approaching. Keep training in the
-            meantime; attendance and time at your current belt are guidance for the coaches.
+            meantime; your attendance and time at your current belt count towards entry.
           </p>
         )}
       </div>
 
       {pendingRequest && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-yellow-300 bg-yellow-50 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-yellow-300 bg-yellow-50 p-5">
           <div>
             <div className="font-semibold text-yellow-800">
               Request pending review: {beltById(pendingRequest.targetBeltId)!.name}
@@ -180,8 +180,8 @@ export default async function MemberGradingPage() {
       )}
 
       {lastDecided && (
-        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-5">
-          <div className="font-semibold text-brand-black">
+        <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5">
+          <div className="text-lg font-semibold tracking-tight text-brand-black">
             Last request declined: {beltById(lastDecided.targetBeltId)!.name}
           </div>
           {lastDecided.reviewNote && (
@@ -191,14 +191,14 @@ export default async function MemberGradingPage() {
       )}
 
       {upcoming.length > 0 && (
-        <div className="rounded-xl border border-blue-200 bg-blue-50 p-5">
-          <div className="font-semibold text-brand-black">You&apos;re entered for grading</div>
+        <div className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
+          <div className="text-lg font-semibold tracking-tight text-brand-black">You&apos;re entered for grading</div>
           <ul className="mt-2 space-y-1 text-sm text-zinc-700">
             {upcoming.map((u, i) => (
               <li key={i}>
                 {u.gradingTitle} · {u.gradingDate}
                 {u.gradingLocation && ` · ${u.gradingLocation}`} · testing for{" "}
-                {beltById(u.toBelt)!.name}
+                {beltById(u.toBelt)?.name ?? u.toBelt}
               </li>
             ))}
           </ul>
@@ -231,7 +231,7 @@ export default async function MemberGradingPage() {
                   ) : (
                     <Link
                       href="/dashboard/payments"
-                      className="rounded-full bg-brand-red px-2.5 py-0.5 text-xs font-semibold text-white hover:bg-brand-red-dark"
+                      className="ui-btn ui-btn-primary px-2.5 py-0.5 text-xs"
                     >
                       Unpaid &mdash; pay now
                     </Link>
@@ -247,19 +247,20 @@ export default async function MemberGradingPage() {
       )}
 
       {!context ? (
-        <div className="rounded-xl border border-black/10 bg-white p-4 sm:p-6 text-sm text-zinc-500">
+        <div className="ui-card p-4 sm:p-6 text-sm text-zinc-500">
           Your member profile is not set up yet, so your grading standing cannot be worked out.
           Speak to a coach or the General Secretary.
         </div>
       ) : (
         <>
-          <div className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-            <h2 className="font-semibold text-brand-black">Where You Stand</h2>
+          <div className="ui-card p-4 sm:p-6">
+            <h2 className="text-lg font-semibold tracking-tight text-brand-black">Where You Stand</h2>
+            <div className="mt-4 border-b border-(--ui-line) pb-6"><BeltPath rankId={context.currentRank.id} months={singleVerdict?.monthsAtRank ?? 0} /></div>
             <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
               <div>
                 <dt className="text-zinc-500">Current Belt</dt>
                 <dd className="font-medium text-brand-black">
-                  {rankLabel(context.currentRank)}
+                  {rankLabelWithStripe(context.currentRank)}
                 </dd>
               </div>
               <div>
@@ -268,7 +269,7 @@ export default async function MemberGradingPage() {
                   {context.attendancePct === null ? "-" : `${context.attendancePct}%`}
                 </dd>
                 <dd className="text-xs text-zinc-500">
-                  {ATTENDANCE_THRESHOLDS.promotionalGrading}% suggested attendance reference
+                  {ATTENDANCE_THRESHOLDS.promotionalGrading}% needed for grading
                 </dd>
               </div>
               <div>
@@ -289,17 +290,16 @@ export default async function MemberGradingPage() {
           </div>
 
           {options.length === 0 ? (
-            <div className="rounded-xl border border-black/10 bg-white p-4 sm:p-6 text-sm text-zinc-500">
-              You are at the top of the club ladder. Further Dan grades are certified directly
-              by Kukkiwon/NTF.
+            <div className="ui-card p-4 sm:p-6 text-sm text-zinc-500">
+              You are at the top of the ladder. There is no higher Dan to grade for.
             </div>
           ) : (
-            <div className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-              <h2 className="font-semibold text-brand-black">Your Next Grading</h2>
+            <div className="ui-card p-4 sm:p-6">
+              <h2 className="text-lg font-semibold tracking-tight text-brand-black">Your Next Grading</h2>
               <p className="mt-1 text-sm text-zinc-500">
                 {windowState.open
                   ? "Grading is open - request the rank you want to be considered for, and a coach will accept or decline it."
-                  : "                  This is the current guidance for your next grading. Requesting opens once a grading period starts."}
+                  : "This is what your next grading asks of you. Requesting opens once a grading period starts."}
               </p>
 
               <div className="mt-4"><GradingFees events={scheduled} /></div>
@@ -313,7 +313,7 @@ export default async function MemberGradingPage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold text-brand-black">
-                        {o.target.name}
+                        {targetLabel(context.currentRank, o.target)}
                       </span>
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -322,7 +322,11 @@ export default async function MemberGradingPage() {
                             : "bg-zinc-200 text-zinc-600"
                         }`}
                       >
-                        {o.isDouble ? "Double grading" : "Next belt"}
+                        {o.isDouble
+                          ? "Double grading"
+                          : o.promotion.steps === 0
+                            ? "Same belt"
+                            : "Next belt"}
                       </span>
                     </div>
 
@@ -340,29 +344,30 @@ export default async function MemberGradingPage() {
                         </Link>
                       </div>
                       <div className="sm:col-span-2">
-                        Suggested criteria:{" "}
+                        You will be tested on:{" "}
                         <span className="font-medium text-zinc-800">
-                          {criteriaFor().map((c) => c.label).join(", ")}
+                          {criteriaFor(defaultNotExamined(context.currentRank))
+                            .map((c) => c.label)
+                            .join(", ")}
                         </span>
                       </div>
                     </div>
 
                     {o.isDouble && (
                       <p className="mt-2 text-xs text-zinc-600">
-                        A double grading covers two ranks in one sitting and includes both
-                        ranks&apos; forms. Coaches decide how to assess the result.
+                        A double grading covers two belts in one sitting, with the forms for both.
                       </p>
                     )}
 
                     {o.eligible ? (
                       <p className="mt-2 text-xs font-medium text-green-700">
-                        No eligibility guidance warnings.
+                        You meet every requirement.
                       </p>
                     ) : (
                       <>
                         <p className="mt-2 text-xs font-medium text-yellow-900">
-                          Guidance only. These notes do not prevent a coach from entering or
-                          promoting you.
+                          You do not meet every requirement yet. You can still ask, and a coach
+                          decides whether to make an exception.
                         </p>
                         <ul className="mt-1 list-inside list-disc text-xs text-zinc-700">
                           {o.blockers.map((b) => (
@@ -372,8 +377,11 @@ export default async function MemberGradingPage() {
                       </>
                     )}
 
-                    {windowState.open && !pendingRequest && (
-                      <RequestGradingButton targetBeltId={o.target.id} events={scheduled} />
+                    {windowState.open && !pendingRequest && scheduled.length > 0 && (
+                      <RequestGradingButton
+                        targetBeltId={o.target.id}
+                        events={scheduled}
+                      />
                     )}
                   </div>
                 ))}
@@ -390,86 +398,60 @@ export default async function MemberGradingPage() {
         </>
       )}
 
-      <div className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-        <h2 className="font-semibold text-brand-black">Grading History</h2>
+      <div className="ui-card p-4 sm:p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Grading History</h2>
         {history.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">
             You have not been graded here yet. Results appear once the panel publishes them.
           </p>
         ) : (
-          <ul className="mt-4 divide-y divide-black/5">
-            {history.map((h) => {
+          <div className="mt-4 divide-y divide-(--ui-line)">
+            {history.map((h, i) => {
               const from = rankById(h.fromRank);
               const toBelt = beltById(h.toBelt);
-              const awarded = h.awardedRank ? rankById(h.awardedRank) : null;
-              const isDouble = from && toBelt ? toBelt.order - beltOf(from).order > 1 : false;
-              const toLabel = awarded ? rankLabel(awarded) : toBelt ? toBelt.name : null;
-              const marks = [
-                ["Basics", h.scoreBasics],
-                ["Poomsae", h.scorePoomsae],
-                ["Sparring", h.scoreKyorugi],
-                ["Breaking", h.scoreKyukpa],
-                ["Self-Defence", h.scoreHoshinsul],
-                ["Theory", h.scoreTheory],
-              ].filter(([, v]) => v !== null) as [string, number][];
-              const behaviouralMarks = [
-                ["Courtesy", h.scoreCourtesy],
-                ["Integrity", h.scoreIntegrity],
-                ["Perseverance", h.scorePerseverance],
-                ["Self-Control", h.scoreSelfControl],
-                ["Indomitable Spirit", h.scoreIndomitableSpirit],
-              ].filter(([, v]) => v !== null) as [string, number][];
-
+              const awarded = rankById(h.awardedRank);
+              const sheet = cards.get(h.id);
+              const heading = (
+                <>
+                  <span className="min-w-0">
+                    <span className="block font-medium text-brand-black">{h.gradingTitle}</span>
+                    <span className="block text-xs text-zinc-500">
+                      {h.gradingDate}
+                      {from && toBelt &&
+                        ` · ${rankLabelWithStripe(from)} → ${awarded ? rankLabelWithStripe(awarded) : targetLabel(from, toBelt)}`}
+                    </span>
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-xs font-medium ${OUTCOME_STYLES[h.outcome]}`}
+                  >
+                    {OUTCOME_LABELS[h.outcome]}
+                  </span>
+                </>
+              );
+              const row = "flex flex-wrap items-center justify-between gap-2 py-4";
+              // Absent and withdrawn candidates have no card to show.
+              if (!sheet) return <div key={h.id} className={row}>{heading}</div>;
               return (
-                <li key={h.id} className="py-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <div className="font-medium text-brand-black">{h.gradingTitle}</div>
-                      <div className="text-xs text-zinc-500">
-                        {h.gradingDate} ·{" "}
-                        {from && toLabel ? `${rankLabel(from)} → ${toLabel}` : "-"}
-                        {isDouble && " · double"}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-medium ${OUTCOME_STYLES[h.outcome]}`}
-                      >
-                        {OUTCOME_LABELS[h.outcome]}
-                      </span>
-                    </div>
+                <details key={h.id} open={i === 0}>
+                  <summary className={`${row} cursor-pointer`}>{heading}</summary>
+                  <div className="pb-6">
+                    {awarded?.externallyCertified && !h.certificateNo && (
+                      <p className="mb-4 rounded-lg bg-blue-50 p-3 text-sm text-blue-900">
+                        Your black belt takes effect once the Kukkiwon/NTF certificate is recorded.
+                      </p>
+                    )}
+                    <a
+                      href={`/dashboard/grading/report-card/${h.id}`}
+                      className="ui-btn ui-btn-primary mb-5 inline-flex px-4 py-2.5 text-sm"
+                    >
+                      Download report card (PDF)
+                    </a>
+                    <ReportCard sheet={sheet} />
                   </div>
-
-                  {marks.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-2 text-xs text-zinc-600">
-                      {marks.map(([label, value]) => (
-                        <span key={label} className="rounded bg-zinc-100 px-2 py-0.5">
-                          {label} {value}/{MAX_CRITERION_SCORE}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {behaviouralMarks.length > 0 && (
-                    <div className="mt-3">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-brand-blue">Coach behavioural assessment</p>
-                      <div className="mt-1 flex flex-wrap gap-2 text-xs text-zinc-600">
-                        {behaviouralMarks.map(([label, value]) => (
-                          <span key={label} className="rounded bg-blue-50 px-2 py-0.5">{label} {value}/{MAX_CRITERION_SCORE}</span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {h.examinerNotes && (
-                    <p className="mt-2 text-xs text-zinc-600">
-                      <span className="font-semibold">Examiner:</span> {h.examinerNotes}
-                    </p>
-                  )}
-                </li>
+                </details>
               );
             })}
-          </ul>
+          </div>
         )}
       </div>
     </div>
