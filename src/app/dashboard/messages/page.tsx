@@ -12,13 +12,13 @@ export default async function ContactMessagesPage() {
   return (
     <div className="max-w-4xl space-y-6">
       <header>
-        <h1 className="text-2xl font-bold text-brand-black">Contact messages</h1>
+        <h1 className="ui-title">Contact messages</h1>
         <p className="mt-1 text-sm text-zinc-600">
           Messages submitted through the website contact form and signed-in bug reports. {unreadCount} unread.
         </p>
       </header>
-      <section className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-        <ul className="divide-y divide-black/5">
+      <section className="ui-card p-4 sm:p-6">
+        <ul className="divide-y divide-(--ui-line)">
           {messages.map((message) => (
             <ContactMessageRow key={message.id} message={message} canDelete={false} />
           ))}

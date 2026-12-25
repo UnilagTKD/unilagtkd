@@ -8,16 +8,28 @@ import {
   checkEligibility,
   gradingOptions,
   criteriaFor,
-  GRADING_DECISIONS,
-  isGradingDecision,
+  bandFor,
+  computeResult,
+  defaultNotExamined,
+  nextInBelt,
+  outcomeForBand,
+  decideOutcome,
+  decisionDiffers,
+  isPromoting,
+  targetLabel,
+  BEHAVIOURAL_CRITERIA,
+  GRADING_CRITERIA,
   beltOf,
   beltById,
   beltPoomsae,
   awardableRanks,
+  awardChoices,
   BELTS,
   RANKS,
   rankById,
 } from "@/lib/grading";
+import { printable, textWidth, wrapText } from "@/lib/pdf-overlay";
+import { buildReportSheet, gradedRankParts } from "@/lib/report-card";
 import { excoPermissions, canManageReceiptSignature } from "@/lib/exco";
 import {
   isReturningSemesterMember,
@@ -67,9 +79,9 @@ check(
   ["yellow", "blue"]
 );
 check(
-  "from Yellow 8th geup - same targets as Yellow 7th",
+  "from junior Yellow - the stripe first",
   promotionTargets(rank("8th-geup")).map((b) => b.id),
-  ["blue", "brown"]
+  ["yellow", "blue", "brown"]
 );
 check(
   "from Yellow 7th geup",
@@ -86,7 +98,22 @@ check(
   promotionTargets(rank("1st-geup")).map((b) => b.id),
   ["black"]
 );
-check("from Black - nothing (Kukkiwon certifies Dan)", promotionTargets(rank("1st-dan")), []);
+check("from 1st Dan - the next Dan", promotionTargets(rank("1st-dan")).map((b) => b.id), ["black"]);
+check("from 9th Dan - nothing", promotionTargets(rank("9th-dan")), []);
+check("a senior has no higher grade in the colour", nextInBelt(rank("7th-geup")), null);
+check("Black only awards 1st Dan from Red", awardableRanks(belt("black")).map((r) => r.id), ["1st-dan"]);
+const stripe = buildPromotion(rank("8th-geup"), belt("yellow"));
+check("stripe grading awards the senior grade only", stripe.awardable.map((r) => r.id), ["7th-geup"]);
+check("stripe grading has one form", stripe.requiredPoomsae, ["Taegeuk Ee Jang"]);
+check("stripe grading time = 3 months", stripe.minMonthsRequired, 3);
+check("stripe target label", targetLabel(rank("8th-geup"), belt("yellow")), "Senior Yellow Belt (white stripe)");
+check("senior moves colour after its own 3 months", buildPromotion(rank("7th-geup"), belt("blue")).minMonthsRequired, 3);
+check("junior needs the full 6 to move colour", buildPromotion(rank("8th-geup"), belt("blue")).minMonthsRequired, 6);
+check("White may be awarded any geup, no Dan", awardChoices(rank("10th-geup")).map((r) => r.id), ["8th-geup", "7th-geup", "6th-geup", "5th-geup", "4th-geup", "3rd-geup", "2nd-geup", "1st-geup"]);
+check("Red may be awarded up to 1st Dan", awardChoices(rank("2nd-geup")).map((r) => r.id), ["1st-geup", "1st-dan"]);
+check("Dan goes up one at a time", awardChoices(rank("1st-dan")).map((r) => r.id), ["2nd-dan"]);
+check("nothing above 9th Dan", awardChoices(rank("9th-dan")).length, 0);
+check("Dan holder grades to the next Dan", buildPromotion(rank("1st-dan"), belt("black")).awardable.map((r) => r.id), ["2nd-dan"]);
 check("no double into Black", canPromoteTo(rank("3rd-geup"), belt("black")), false);
 check("single into Black is fine", canPromoteTo(rank("1st-geup"), belt("black")), true);
 
@@ -119,9 +146,6 @@ check("Yellow awardable", awardableRanks(belt("yellow")).map((r) => r.grade), [
   "7th Geup",
 ]);
 check("Yellow poomsae", beltPoomsae(belt("yellow")), ["Taegeuk Il Jang", "Taegeuk Ee Jang"]);
-check("manual grading decisions", GRADING_DECISIONS, ["pending", "distinction", "pass", "fail"]);
-check("pass is a valid manual decision", isGradingDecision("pass"), true);
-check("invalid decisions are rejected", isGradingDecision("automatic"), false);
 check("White has a single grade only", awardableRanks(belt("white")).length, 1);
 
 console.log("\n--- returning semester members ---");
@@ -169,12 +193,58 @@ check(
   true
 );
 
-console.log("\n--- marks ---");
-check(
-  "coaches can mark every criterion at every rank",
-  criteriaFor().map((c) => c.id),
-  ["basics", "poomsae", "kyorugi", "kyukpa", "hoshinsul", "theory"]
-);
+console.log("\n--- marks and results ---");
+const every = <T extends { id: string }>(criteria: readonly T[], mark: number) =>
+  Object.fromEntries(criteria.map((c) => [c.id, mark]));
+const full = (technical: number, behavioural: number) => ({
+  scores: every(GRADING_CRITERIA, technical),
+  behaviouralScores: every(BEHAVIOURAL_CRITERIA, behavioural),
+});
+check("report card order", criteriaFor().map((c) => c.id), [
+  "theory", "handTechniques", "kicks", "stances", "combinations", "poomsae", "hoshinsul", "kyorugi", "kyukpa",
+]);
+check("white belts skip self-defence and breaking", defaultNotExamined(rank("10th-geup")), ["hoshinsul", "kyukpa"]);
+check("coloured belts are tested on everything", defaultNotExamined(rank("8th-geup")), []);
+check("full marks", computeResult(full(10, 10)).percentage, 100);
+check("totals are out of 90 and 50", [computeResult(full(7, 7)).technicalTotal.max, computeResult(full(7, 7)).behaviouralTotal.max], [90, 50]);
+check("bands", [100, 80, 79.99, 65, 64.99, 50, 49.99, 0].map(bandFor), [
+  "excellent", "excellent", "good", "good", "fair", "fair", "fail", "fail",
+]);
+check("bands as outcomes", (["excellent", "good", "fair", "fail"] as const).map(outcomeForBand), ["distinction", "pass", "pass", "fail"]);
+check("no decision goes by the marks", (["excellent", "good", "fair", "fail"] as const).map((b) => decideOutcome(b, null)), ["distinction", "pass", "pass", "fail"]);
+check("a pass below the pass mark is on trial", decideOutcome("fail", "pass"), "trial_pass");
+check("a pass on passing marks is an ordinary pass", decideOutcome("good", "pass"), "pass");
+check("a fail stands whatever the marks", decideOutcome("excellent", "fail"), "fail");
+check("a trial pass promotes", isPromoting("trial_pass"), true);
+check("only decisions against the marks need a remark", [decisionDiffers("fail", "pass"), decisionDiffers("good", "fail"), decisionDiffers("good", "pass"), decisionDiffers("fail", "fail"), decisionDiffers("fail", null)], [true, true, false, false, false]);
+const blank = computeResult({ scores: {}, behaviouralScores: {} });
+check("no marks gives no result", [blank.percentage, blank.band, blank.missing.length], [null, null, 14]);
+check("a zero counts as a mark", computeResult(full(0, 0)).percentage, 0);
+const oneShort = full(9, 9);
+check("one missing mark gives no result", computeResult({ ...oneShort, scores: { ...oneShort.scores, kicks: null } }).missing, ["Kicks Techniques"]);
+const skipped = computeResult({ ...full(8, 8), notExamined: ["hoshinsul", "kyukpa"] });
+check("skipped tests lower the maximum, not the result", [skipped.technicalTotal.max, skipped.percentage], [70, 80]);
+const withExaminers = computeResult({ ...full(8, 8), examinerScores: [every(GRADING_CRITERIA, 5), every(GRADING_CRITERIA, 6)] });
+check("examiners count equally with the club", withExaminers.technical[0], { id: "theory", score: 8, aggregate: 6.3 });
+check("examiners do not touch behaviour", withExaminers.behaviouralTotal, { score: 40, aggregate: 40, max: 50 });
+
+console.log("\n--- report card ---");
+const legacy = {
+  name: "Test Member", age: 20, fromRank: "8th-geup", toBelt: "yellow", awardedRank: "7th-geup",
+  outcome: "pass", notExamined: [], examinerNotes: null, examinerScores: [],
+  chiefExaminer: null, gradingTitle: "Test", gradingDate: "2026-12-25",
+  scoreTheory: 8, scoreHandTechniques: null, scoreKicks: null, scoreStances: null, scoreCombinations: null,
+  scorePoomsae: null, scoreHoshinsul: null, scoreKyorugi: null, scoreKyukpa: null, scoreAttendance: null,
+  scoreLeadership: null, scoreCourtesy: null, scoreAttitude: null, scoreConduct: null,
+};
+const oldSheet = buildReportSheet(legacy);
+check("old records with gaps show no total or band", [oldSheet.technicalTotal, oldSheet.band], [null, null]);
+check("graded rank blanks", gradedRankParts(oldSheet), { grade: "7th Keup", belt: "Senior Yellow" });
+check("a fail awards no rank", gradedRankParts(buildReportSheet({ ...legacy, outcome: "fail" })), { grade: "-", belt: "Not promoted" });
+check("letters the PDF font lacks keep their base letter", printable("Ọlá Ṣadé – “x”"), 'Olá Sadé - "x"');
+const wrapped = wrapText("word ".repeat(200), 9.5, () => 300, 3);
+check("long remarks are cut to three lines that fit", [wrapped.length, wrapped.every((l) => textWidth(l, 9.5) <= 300), wrapped[2].endsWith("...")], [3, true, true]);
+check("an unbroken word is split to fit", wrapText("x".repeat(200), 9.5, () => 300, 9).every((l) => textWidth(l, 9.5) <= 300), true);
 
 console.log("\n--- eligibility ---");
 const base = {
@@ -234,8 +304,8 @@ check(
   ["target_not_permitted"]
 );
 check(
-  "Black Belt has nowhere to go here",
-  checkEligibility({ ...base, currentRank: rank("1st-dan") }).blockers.map((b) => b.code),
+  "9th Dan has nowhere to go",
+  checkEligibility({ ...base, currentRank: rank("9th-dan") }).blockers.map((b) => b.code),
   ["top_of_ladder"]
 );
 

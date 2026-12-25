@@ -2,8 +2,8 @@
 //
 // Everything in this file is pure: no database, no session, no React. The
 // server actions in the dashboard own persistence and authorisation; this
-// module owns the rank ladder and recommendations shown to coaches and
-// members. Coaches record marks and make the final grading decision.
+// module owns the rank ladder, the entry requirements and how marks turn into a
+// result.
 //
 // The belt ladder comes from the club's Official Club Manual & Operational
 // Handbook (2026 Issue); the Dan time-in-grade references follow Kukkiwon
@@ -96,15 +96,13 @@ export function nextRank(rank: Rank): Rank | null {
 // Belts - the unit a grading actually moves
 // ---------------------------------------------------------------------------
 
-// A grading promotes a member by *belt*, not by geup. A single grading moves
-// one belt colour, a double moves two. Where inside the awarded belt the member
-// lands - 8th Geup or 7th, say - is the panel's call at marking time, not
-// something the system decides in advance: it is a judgement about how the
-// candidate actually performed, and only the examiners can make it.
+// A grading promotes a member by *belt*. A single grading moves one belt
+// colour, a double moves two, and the panel decides at marking time whether the
+// candidate lands on the junior or senior grade of the new colour.
 //
-// The geup ladder above is still the club's record of rank, and still drives
-// which Poomsae are required and how long someone has held their grade. It is
-// simply no longer the unit of promotion.
+// A member already wearing a colour can also grade *within* it: a junior takes
+// the senior grade and earns the white stripe, and a Dan holder takes the next
+// Dan. Those keep the same belt, so the target belt equals the current one.
 
 export type BeltId = "white" | "yellow" | "blue" | "brown" | "red" | "black";
 
@@ -152,12 +150,65 @@ export function beltOf(rank: Rank): Belt {
   return BELTS_BY_NAME.get(rank.belt)!;
 }
 
-/** The ranks a panel may award when promoting into `belt`, lowest first. */
-export function awardableRanks(belt: Belt): Rank[] {
+/** Every rank inside `belt`, lowest first. */
+export function ranksIn(belt: Belt): Rank[] {
   return belt.grades.map((id) => rankById(id)!).filter(Boolean);
 }
 
-/** Every Poomsae covered by a belt, in order. */
+/**
+ * The ranks a panel may award when promoting into `belt` from another colour,
+ * lowest first. Dan grades are taken one at a time, so Black only offers 1st Dan.
+ */
+export function awardableRanks(belt: Belt): Rank[] {
+  return belt.id === "black" ? ranksIn(belt).slice(0, 1) : ranksIn(belt);
+}
+
+/**
+ * The ranks a coach or admin may award with a pass, lowest first: any geup above
+ * the candidate's own, whichever belt they were entered for. Dan grades are
+ * certified outside the club, so those still come one at a time, from Red.
+ */
+export function awardChoices(from: Rank): Rank[] {
+  const belt = beltOf(from).id;
+  const next = nextRank(from);
+  if (belt === "black") return next ? [next] : [];
+  return RANKS.filter(
+    (rank) => rank.order > from.order && (!rank.externallyCertified || (belt === "red" && rank.id === "1st-dan"))
+  );
+}
+
+/** The next grade up in the same colour: the senior stripe, or the next Dan. */
+export function nextInBelt(rank: Rank): Rank | null {
+  const next = nextRank(rank);
+  return next?.belt === rank.belt ? next : null;
+}
+
+/**
+ * Whether a rank is the junior or senior grade of its colour. A senior wears a
+ * white stripe on the belt and a junior wears it plain. White Belt has a single
+ * grade and Dan ranks are counted, so neither has a junior or senior.
+ */
+export function seniorityOf(rank: Rank): "junior" | "senior" | null {
+  const grades = beltOf(rank).grades;
+  if (grades.length !== 2) return null;
+  return grades[1] === rank.id ? "senior" : "junior";
+}
+
+/** "Yellow Belt, 7th Geup (senior)" - a rank with its stripe spelled out. */
+export function rankLabelWithStripe(rank: Rank): string {
+  const seniority = seniorityOf(rank);
+  return seniority ? `${rankLabel(rank)} (${seniority})` : rankLabel(rank);
+}
+
+/** What a candidate at `from` is testing for when entered for belt `to`. */
+export function targetLabel(from: Rank, to: Belt): string {
+  if (beltOf(from).id !== to.id) return to.name;
+  const next = nextInBelt(from);
+  if (!next) return to.name;
+  return to.id === "black" ? next.grade : `Senior ${to.name} (white stripe)`;
+}
+
+/** Every Poomsae a candidate must show to move into a belt, in order. */
 export function beltPoomsae(belt: Belt): string[] {
   return awardableRanks(belt)
     .map((r) => r.requiredPoomsae)
@@ -256,34 +307,11 @@ function ordinalSuffix(n: number): string {
 // What the panel scores
 // ---------------------------------------------------------------------------
 
+// Names and order follow the club's Taekwondo Report Card.
 export const GRADING_CRITERIA = [
   {
-    id: "poomsae",
-    label: "Poomsae",
-    ko: "Poomsae",
-    description: "The form required for the target rank, from memory.",
-  },
-  {
-    id: "kyorugi",
-    label: "Sparring",
-    ko: "Kyorugi",
-    description: "Step sparring at colour belt; free sparring from Red Belt up.",
-  },
-  {
-    id: "kyukpa",
-    label: "Breaking",
-    ko: "Kyukpa",
-    description: "Board breaks with the techniques set for the rank.",
-  },
-  {
-    id: "hoshinsul",
-    label: "Self-Defence",
-    ko: "Ho Shin Sul",
-    description: "Releases, joint locks and escapes against a live partner.",
-  },
-  {
     id: "theory",
-    label: "Theory & Terminology",
+    label: "General Knowledge",
     ko: "Jisik",
     description: "Korean terminology, the five tenets, and Dojang etiquette.",
   },
@@ -291,25 +319,49 @@ export const GRADING_CRITERIA = [
     id: "handTechniques",
     label: "Hand Techniques",
     ko: "Makki, Chigi, Jireugi",
-    description: "Techniques using the hands, including punches and blocks.",
+    description: "Blocks, strikes and punches.",
   },
   {
     id: "kicks",
-    label: "Kicks",
+    label: "Kicks Techniques",
     ko: "Chagi",
-    description: "Techniques using the feet, including various kicking movements.",
+    description: "Kicking techniques for the rank.",
   },
   {
     id: "stances",
     label: "Stances",
     ko: "Seogi",
-    description: "Proper body positioning and balance.",
+    description: "Body position and balance.",
   },
   {
     id: "combinations",
     label: "Combinations",
     ko: "Poom",
-    description: "Sequences of techniques performed in a specific order.",
+    description: "Techniques performed in sequence.",
+  },
+  {
+    id: "poomsae",
+    label: "Forms/Patterns",
+    ko: "Poomsae",
+    description: "The forms required for the target rank, from memory.",
+  },
+  {
+    id: "hoshinsul",
+    label: "Attack-Defense",
+    ko: "Ho Shin Sul",
+    description: "Releases, joint locks and escapes against a live partner.",
+  },
+  {
+    id: "kyorugi",
+    label: "Free Sparring",
+    ko: "Kyorugi",
+    description: "Sparring at the level expected for the rank.",
+  },
+  {
+    id: "kyukpa",
+    label: "Power Breaking",
+    ko: "Kyeokpa",
+    description: "Board breaks with the techniques set for the rank.",
   },
 ] as const;
 
@@ -320,29 +372,29 @@ export type CriterionScores = Partial<Record<GradingCriterionId, number | null>>
 /** Behaviour is assessed by club coaches, separately from technical examiner marks. */
 export const BEHAVIOURAL_CRITERIA = [
   {
-    id: "courtesy",
-    label: "Courtesy & Respect",
-    description: "Respectful conduct toward instructors, officials and fellow members.",
-  },
-  {
-    id: "conduct",
-    label: "Conduct & Appearance",
-    description: "Honesty, sportsmanship and responsibility throughout the examination.",
+    id: "attendance",
+    label: "Attendance & Punctuality",
+    description: "Turning up to training, and on time.",
   },
   {
     id: "leadership",
     label: "Leadership & Responsibility",
-    description: "Focus and sustained effort when challenged.",
+    description: "Helping others and taking charge of duties given.",
+  },
+  {
+    id: "courtesy",
+    label: "Courtesy & Respect",
+    description: "Respect for instructors, officials and fellow members.",
   },
   {
     id: "attitude",
     label: "Attitude & Discipline",
-    description: "Composure, discipline and safe control of techniques.",
+    description: "Effort, self-control and following instructions.",
   },
   {
-    id: "attendance",
-    label: "Attendance & Punctuality",
-    description: "Consistent attendance, punctuality and commitment to training.",
+    id: "conduct",
+    label: "Conduct & Appearance",
+    description: "Behaviour in the Dojang, clean Dobok and grooming.",
   },
 ] as const;
 
@@ -352,9 +404,161 @@ export type BehaviouralScores = Partial<Record<BehaviouralCriterionId, number | 
 /** Every criterion is marked out of this. */
 export const MAX_CRITERION_SCORE = 10;
 
-/** Criteria available for a promotion; coaches decide which to use. */
-export function criteriaFor() {
-  return GRADING_CRITERIA;
+/** Tests the panel may leave out for a candidate who is not yet taught them. */
+export const OPTIONAL_CRITERIA: readonly GradingCriterionId[] = ["hoshinsul", "kyorugi", "kyukpa"];
+
+/** Criteria left out by default. White belts have not learnt these two yet. */
+export function defaultNotExamined(from: Rank): GradingCriterionId[] {
+  return beltOf(from).id === "white" ? ["hoshinsul", "kyukpa"] : [];
+}
+
+/** The technical criteria examined, in report card order. */
+export function criteriaFor(notExamined: readonly string[] = []) {
+  return GRADING_CRITERIA.filter((c) => !notExamined.includes(c.id));
+}
+
+// ---------------------------------------------------------------------------
+// Turning marks into a result
+// ---------------------------------------------------------------------------
+
+export type PerformanceBand = "excellent" | "good" | "fair" | "fail";
+
+/**
+ * The four boxes on the report card, by overall percentage. Anything from
+ * `fair` up is a pass.
+ */
+export const PERFORMANCE_BANDS: readonly { id: PerformanceBand; label: string; min: number }[] = [
+  { id: "excellent", label: "Excellent", min: 80 },
+  { id: "good", label: "Good", min: 65 },
+  { id: "fair", label: "Fair", min: 50 },
+  { id: "fail", label: "Fail", min: 0 },
+];
+
+export const PASS_PERCENTAGE = PERFORMANCE_BANDS[2].min;
+
+export function bandFor(percentage: number): PerformanceBand {
+  return PERFORMANCE_BANDS.find((band) => percentage >= band.min)!.id;
+}
+
+export function bandLabel(band: PerformanceBand): string {
+  return PERFORMANCE_BANDS.find((b) => b.id === band)!.label;
+}
+
+/** How a band is stored in the `grading_outcome` column. */
+export function outcomeForBand(band: PerformanceBand): "distinction" | "pass" | "fail" {
+  if (band === "excellent") return "distinction";
+  return band === "fail" ? "fail" : "pass";
+}
+
+/** What the coach or admin decided for themselves, whatever the marks say. */
+export type Decision = "pass" | "fail";
+
+/** The result that stands: the decision if one was made, otherwise the marks. */
+export function decideOutcome(
+  band: PerformanceBand,
+  decision: Decision | null
+): "distinction" | "pass" | "trial_pass" | "fail" {
+  if (decision === "fail") return "fail";
+  if (decision === "pass" && band === "fail") return "trial_pass";
+  return outcomeForBand(band);
+}
+
+/** True when the decision goes against the marks, which needs a remark. */
+export function decisionDiffers(band: PerformanceBand | null, decision: Decision | null): boolean {
+  return band !== null && decision !== null && (decision === "pass") === (band === "fail");
+}
+
+export type ResultLine = {
+  id: string;
+  /** The club panel's mark. */
+  score: number | null;
+  /** The average of the club's mark and every external examiner's. */
+  aggregate: number | null;
+  notExamined?: boolean;
+};
+
+export type SectionTotal = { score: number; aggregate: number; max: number };
+
+export type GradingResult = {
+  technical: ResultLine[];
+  behavioural: ResultLine[];
+  technicalTotal: SectionTotal;
+  behaviouralTotal: SectionTotal;
+  /** Labels of every mark still missing. The result is null until this is empty. */
+  missing: string[];
+  percentage: number | null;
+  band: PerformanceBand | null;
+};
+
+const round = (value: number, places: number) => {
+  const factor = 10 ** places;
+  return Math.round((value + Number.EPSILON) * factor) / factor;
+};
+
+/**
+ * Works out a candidate's result. Every examined line is marked out of 10. For
+ * technical lines the club's mark and each external examiner's count equally;
+ * behaviour is marked by the club alone. The aggregates are added up and taken
+ * as a percentage of everything examined.
+ */
+export function computeResult(input: {
+  scores: CriterionScores;
+  behaviouralScores: BehaviouralScores;
+  notExamined?: readonly string[];
+  examinerScores?: readonly CriterionScores[];
+}): GradingResult {
+  const notExamined = input.notExamined ?? [];
+  const missing: string[] = [];
+
+  const technical = GRADING_CRITERIA.map((criterion): ResultLine => {
+    if (notExamined.includes(criterion.id)) {
+      return { id: criterion.id, score: null, aggregate: null, notExamined: true };
+    }
+    const score = input.scores[criterion.id] ?? null;
+    if (score === null) missing.push(criterion.label);
+    const marks = [score, ...(input.examinerScores ?? []).map((s) => s[criterion.id] ?? null)]
+      .filter((mark): mark is number => mark !== null);
+    const aggregate =
+      score === null ? null : round(marks.reduce((a, b) => a + b, 0) / marks.length, 1);
+    return { id: criterion.id, score, aggregate };
+  });
+
+  const behavioural = BEHAVIOURAL_CRITERIA.map((criterion): ResultLine => {
+    const score = input.behaviouralScores[criterion.id] ?? null;
+    if (score === null) missing.push(criterion.label);
+    return { id: criterion.id, score, aggregate: score };
+  });
+
+  const total = (lines: ResultLine[]): SectionTotal => ({
+    score: lines.reduce((sum, line) => sum + (line.score ?? 0), 0),
+    aggregate: round(lines.reduce((sum, line) => sum + (line.aggregate ?? 0), 0), 1),
+    max: lines.filter((line) => !line.notExamined).length * MAX_CRITERION_SCORE,
+  });
+  const technicalTotal = total(technical);
+  const behaviouralTotal = total(behavioural);
+
+  const percentage = missing.length
+    ? null
+    : round(
+        ((technicalTotal.aggregate + behaviouralTotal.aggregate) * 100) /
+          (technicalTotal.max + behaviouralTotal.max),
+        2
+      );
+
+  return {
+    technical,
+    behavioural,
+    technicalTotal,
+    behaviouralTotal,
+    missing,
+    percentage,
+    band: percentage === null ? null : bandFor(percentage),
+  };
+}
+
+/** The mark out of 10 a member's real attendance suggests, for the coach to confirm. */
+export function suggestedAttendanceMark(attendancePct: number | null): number | null {
+  return attendancePct === null ? null : Math.round(attendancePct / 10);
 }
 
 // ---------------------------------------------------------------------------
@@ -373,12 +577,12 @@ export type Promotion = {
   from: Rank;
   /** The belt being graded to. The geup inside it is awarded at marking. */
   to: Belt;
-  /** Belts covered: 1 for a standard grading, 2 for a double. */
+  /** Belts covered: 0 for a stripe or the next Dan, 1 for a new colour, 2 for a double. */
   steps: number;
   isDouble: boolean;
   /** Every form across the belts covered. */
   requiredPoomsae: string[];
-  /** The grades the panel may award inside `to`, lowest first. */
+  /** The grades this entry is for, lowest first. The panel may award another: see `awardChoices`. */
   awardable: Rank[];
   /** Combined time-in-grade for every belt covered. */
   minMonthsRequired: number;
@@ -393,28 +597,42 @@ export function buildPromotion(from: Rank, to: Belt): Promotion {
   const fromBelt = beltOf(from);
   const steps = to.order - fromBelt.order;
 
-  if (steps < 1) {
-    throw new Error("A promotion must target a belt above the candidate's current one");
+  if (steps === 0) {
+    const next = nextInBelt(from);
+    if (!next) throw new Error("There is no higher grade within this belt");
+    return {
+      from,
+      to,
+      steps,
+      isDouble: false,
+      requiredPoomsae: next.requiredPoomsae ? [next.requiredPoomsae] : [],
+      awardable: [next],
+      minMonthsRequired: from.minMonthsBeforeNext,
+    };
+  }
+  if (steps < 0) {
+    throw new Error("A promotion must target a grade above the candidate's current one");
   }
   if (steps > MAX_PROMOTION_STEPS) {
     throw new Error(`A grading may cover at most ${MAX_PROMOTION_STEPS} belts`);
   }
 
-  const covered = BELTS.slice(fromBelt.order + 1, to.order + 1);
-  const isDouble = steps > 1;
+  // A senior has already served the junior half of the colour's time.
+  const monthsInCurrentBelt =
+    seniorityOf(from) === "senior" ? from.minMonthsBeforeNext : fromBelt.minMonthsBeforeNext;
 
   return {
     from,
     to,
     steps,
-    isDouble,
-    requiredPoomsae: covered.flatMap(beltPoomsae),
+    isDouble: steps > 1,
+    requiredPoomsae: BELTS.slice(fromBelt.order + 1, to.order + 1).flatMap(beltPoomsae),
     awardable: awardableRanks(to),
     // Time-in-grade accumulates across every belt skipped: a candidate cannot
     // shortcut two belts' worth of mat time by taking them in one sitting.
-    minMonthsRequired: BELTS.slice(fromBelt.order, to.order).reduce(
+    minMonthsRequired: BELTS.slice(fromBelt.order + 1, to.order).reduce(
       (sum, b) => sum + b.minMonthsBeforeNext,
-      0
+      monthsInCurrentBelt
     ),
   };
 }
@@ -427,22 +645,20 @@ export function buildPromotion(from: Rank, to: Belt): Promotion {
  */
 export function canPromoteTo(from: Rank, to: Belt): boolean {
   const steps = to.order - beltOf(from).order;
-  if (steps < 1 || steps > MAX_PROMOTION_STEPS) return false;
+  if (steps === 0) return nextInBelt(from) !== null;
+  if (steps < 0 || steps > MAX_PROMOTION_STEPS) return false;
   if (steps > 1 && to.id === "black") return false;
   return true;
 }
 
 /**
- * The belts a member at `from` may be entered for, nearest first: normally the
- * next belt and the double, and only the single at Red Belt, where the one way
- * on is into Black.
- *
- * A member already at Black Belt has no belt to move to - Dan promotions run
- * through Kukkiwon/NTF rather than through this system.
+ * The belts a member at `from` may be entered for, nearest first: their own
+ * belt when a higher grade in it is still open (the senior stripe or the next
+ * Dan), then the next colour, then the double. Red only leads on to Black.
  */
 export function promotionTargets(from: Rank): Belt[] {
   const fromBelt = beltOf(from);
-  return BELTS.slice(fromBelt.order + 1, fromBelt.order + 1 + MAX_PROMOTION_STEPS).filter((to) =>
+  return BELTS.slice(fromBelt.order, fromBelt.order + 1 + MAX_PROMOTION_STEPS).filter((to) =>
     canPromoteTo(from, to)
   );
 }
@@ -466,8 +682,8 @@ export type EligibilityBlocker = { code: EligibilityBlockerCode; message: string
 export type EligibilityInput = {
   currentRank: Rank;
   /**
-   * The belt being graded to. Defaults to the next belt; pass the belt two up
-   * to view guidance for a double grading.
+   * The belt being graded to. Defaults to the nearest target; pass the belt two
+   * up to check a double grading.
    */
   target?: Belt;
   status: "active" | "inactive";
@@ -481,7 +697,7 @@ export type EligibilityInput = {
   attendancePct: number | null;
   /** Day the member's attendance began counting, "YYYY-MM-DD", when known. */
   attendanceCountsFrom?: string;
-  /** How many dues charges are still unpaid. */
+  /** How many dues charges are still unpaid. Grading fees are checked separately. */
   outstandingDues: number;
   /** When the member reached their current rank; falls back to `joinedAt`. */
   rankAttainedAt: Date | string | null;
@@ -498,16 +714,16 @@ export type EligibilityResult = {
 };
 
 /**
- * Summarizes how a member compares with the club's suggested grading criteria.
+ * Checks a member against the club's entry requirements.
  *
- * Returns every eligibility warning so coaches see the full picture. These
- * recommendations do not prevent a coach from entering or passing a candidate.
+ * Returns everything unmet so coaches see the full picture. A member who does
+ * not meet them can only be entered with a written reason, kept on the record.
  */
 export function checkEligibility(input: EligibilityInput): EligibilityResult {
   const asOf = input.asOf ?? new Date();
   const attainedAt = input.rankAttainedAt ?? input.joinedAt;
   const monthsAtRank = monthsBetween(new Date(attainedAt), asOf);
-  const target = input.target ?? nextBelt(beltOf(input.currentRank));
+  const target = input.target ?? promotionTargets(input.currentRank)[0];
 
   if (!target) {
     return {
@@ -764,6 +980,7 @@ export { toDateInput, addDays } from "@/lib/dates";
 export const GRADING_STATUS_LABELS: Record<string, string> = {
   scheduled: "Scheduled",
   in_progress: "Marking",
+  submitted: "Awaiting approval",
   published: "Published",
   cancelled: "Cancelled",
 };
@@ -771,21 +988,16 @@ export const GRADING_STATUS_LABELS: Record<string, string> = {
 export const GRADING_STATUS_STYLES: Record<string, string> = {
   scheduled: "bg-blue-100 text-blue-700",
   in_progress: "bg-yellow-100 text-yellow-700",
+  submitted: "bg-amber-100 text-amber-800",
   published: "bg-green-100 text-green-800",
   cancelled: "bg-zinc-100 text-zinc-500",
 };
 
-export const GRADING_DECISIONS = ["pending", "distinction", "pass", "fail"] as const;
-export type GradingDecision = (typeof GRADING_DECISIONS)[number];
-
-export function isGradingDecision(value: unknown): value is GradingDecision {
-  return GRADING_DECISIONS.some((decision) => decision === value);
-}
-
 export const OUTCOME_LABELS: Record<string, string> = {
   pending: "Not yet marked",
-  distinction: "Pass with Distinction",
-  pass: "Pass",
+  distinction: "Passed: Excellent",
+  pass: "Passed",
+  trial_pass: "Passed on trial",
   fail: "Not promoted",
   absent: "Absent",
   withdrawn: "Withdrawn",
@@ -795,6 +1007,7 @@ export const OUTCOME_STYLES: Record<string, string> = {
   pending: "bg-zinc-100 text-zinc-600",
   distinction: "bg-green-100 text-green-800",
   pass: "bg-blue-100 text-blue-700",
+  trial_pass: "bg-amber-100 text-amber-800",
   fail: "bg-red-100 text-red-700",
   absent: "bg-yellow-100 text-yellow-700",
   withdrawn: "bg-zinc-100 text-zinc-500",
@@ -802,5 +1015,10 @@ export const OUTCOME_STYLES: Record<string, string> = {
 
 /** Outcomes that promote the candidate when the grading is published. */
 export function isPromoting(outcome: string): boolean {
-  return outcome === "pass" || outcome === "distinction";
+  return outcome === "pass" || outcome === "distinction" || outcome === "trial_pass";
+}
+
+/** The status shown to staff: a grading sent for approval is still `in_progress` underneath. */
+export function gradingStage(status: string, submittedAt: Date | string | null): string {
+  return submittedAt && status === "in_progress" ? "submitted" : status;
 }

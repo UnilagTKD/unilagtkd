@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { claimDuesPayment } from "@/app/dashboard/actions";
 import { PaymentReceiptUpload } from "./payment-receipt-upload";
+import { Button } from "@/components/portal/button";
 
 export function ClaimPaymentButton({ duesId }: { duesId: string }) {
   const router = useRouter();
@@ -18,7 +19,7 @@ export function ClaimPaymentButton({ duesId }: { duesId: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-full border border-brand-red px-3 py-1 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white"
+        className="ui-btn ui-btn-outline px-3 py-1 text-xs"
       >
         Verify Payment
       </button>
@@ -35,7 +36,7 @@ export function ClaimPaymentButton({ duesId }: { duesId: string }) {
         catch (err) { setError(err instanceof Error ? err.message : "Could not submit your claim."); }
         finally { setSaving(false); }
       }}
-      className="flex flex-wrap items-center gap-2"
+      className="ui-open flex flex-wrap items-center gap-2"
     >
       <input
         aria-label="Transfer reference"
@@ -43,17 +44,17 @@ export function ClaimPaymentButton({ duesId }: { duesId: string }) {
         value={reference}
         onChange={(e) => setReference(e.target.value)}
         placeholder="Transfer reference (optional)"
-        className="w-40 rounded-full border border-zinc-300 px-3 py-1 text-xs focus:border-brand-red focus:outline-none"
+        className="w-40 ui-field px-3 py-1 text-xs"
       />
       <PaymentReceiptUpload value={receipt} onChange={setReceipt} />
       {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
-      <button
+      <Button
         type="submit"
-        disabled={saving}
-        className="rounded-full bg-brand-red px-3 py-1 text-xs font-semibold text-white disabled:opacity-60"
+        busy={saving}
+        className="ui-btn-primary px-3 py-1 text-xs"
       >
         {saving ? "..." : "Verify"}
-      </button>
+      </Button>
       <button
         type="button"
         onClick={() => setOpen(false)}

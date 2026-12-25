@@ -65,9 +65,9 @@ async function requireRole(allowed: UserRole[]) {
 }
 
 
-/** Membership verification belongs to admin; leave approval belongs to coaches. */
+/** Membership verification belongs to admin; leave approval to coaches and admin. */
 async function requireApplicationReviewer() { return requireRole(["admin"]); }
-async function requireLeaveReviewer() { return requireRole(["coach"]); }
+async function requireLeaveReviewer() { return requireRole(["coach", "admin"]); }
 
 // ---------- Applications (Admin) ----------
 
@@ -804,7 +804,7 @@ export async function assignSubCommittee(userId: string, subCommitteeId: string 
 }
 
 // ---------- Leave requests ----------
-// Members raise leave requests; coaches review them.
+// Members raise leave requests; coaches and admins review them.
 
 async function submitLeaveRequestCore(data: {
   reasonCategory: LeaveReason;
@@ -889,7 +889,7 @@ async function reviewLeaveRequestCore(
   if (!request) {
     throw new Error("Leave request not found");
   }
-  if (request.userId === user.id) throw new Error("Another coach must review your own leave request.");
+  if (request.userId === user.id) throw new Error("Another coach or admin must review your own leave request.");
   if (request.status !== "pending") {
     throw new Error("This request has already been dealt with");
   }

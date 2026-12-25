@@ -35,15 +35,15 @@ export function FinanceSummary({ periods }: { periods: FinancePeriodSummary[] })
     .sort((a, b) => b.total - a.total);
 
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
-      <h2 className="font-semibold text-brand-black">Collection Ledger</h2>
+    <div className="ui-card p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-brand-black">Collection Ledger</h2>
       <p className="mt-1 text-xs text-zinc-500">
         {rate}% of everything charged has been collected.
       </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-4">
         {tiles.map((tile) => (
-          <div key={tile.label} className="rounded-lg border border-black/10 p-4">
-            <div className="text-xs uppercase tracking-wide text-zinc-500">{tile.label}</div>
+          <div key={tile.label} className="rounded-xl border border-(--ui-line) p-4">
+            <div className="text-sm text-zinc-600">{tile.label}</div>
             <div className="mt-1 text-lg font-bold text-brand-black">{tile.value}</div>
           </div>
         ))}
@@ -55,7 +55,7 @@ export function FinanceSummary({ periods }: { periods: FinancePeriodSummary[] })
       {periodRows.length > 1 && (
         <div className="mt-6 overflow-x-auto">
           <table className="w-full min-w-[520px] text-left text-sm">
-            <thead className="text-xs uppercase tracking-wide text-zinc-500">
+            <thead className="text-sm text-zinc-600">
               <tr>
                 <th className="py-2">Charge</th>
                 <th className="py-2">Members</th>
@@ -64,7 +64,7 @@ export function FinanceSummary({ periods }: { periods: FinancePeriodSummary[] })
                 <th className="py-2">Outstanding</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-black/5">
+            <tbody className="divide-y divide-(--ui-line)">
               {periodRows.map((p) => (
                 <tr key={p.periodLabel}>
                   <td className="py-2 font-medium text-brand-black">{p.periodLabel}</td>

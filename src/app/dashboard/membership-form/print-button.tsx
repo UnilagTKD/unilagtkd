@@ -1,13 +1,14 @@
 "use client";
+import { DownloadMark } from "@/components/portal/button";
 
 export function PrintButton() {
   return (
     <button
       type="button"
       onClick={() => window.print()}
-      className="rounded-full bg-brand-red px-5 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+      className="ui-btn ui-btn-primary px-5 py-2 text-sm"
     >
-      Download / Print form
+      <DownloadMark /> Download / Print form
     </button>
   );
 }

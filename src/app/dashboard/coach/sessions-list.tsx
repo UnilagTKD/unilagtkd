@@ -8,6 +8,9 @@ import { useRouter } from "next/navigation";
 import { Field, inputClass } from "@/components/form/fields";
 import { updateTrainingSession, deleteTrainingSession } from "../actions";
 import { TRAINING_SESSION_TITLES, TRAINING_SESSION_LOCATIONS } from "@/lib/constants";
+import { ReasonButton } from "@/components/dashboard/reason-button";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 type Session = {
   id: string;
@@ -48,15 +51,15 @@ function EditSessionForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-lg bg-zinc-50 p-4">
+    <form onSubmit={onSubmit} className="ui-open space-y-4 rounded-lg bg-zinc-50 p-4">
       <Field label="Title">
-        <select name="title" defaultValue={session.title} required className={inputClass}>
+        <Select name="title" defaultValue={session.title} required className={inputClass}>
           {TRAINING_SESSION_TITLES.map((title) => (
             <option key={title} value={title}>
               {title}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Date">
@@ -70,7 +73,7 @@ function EditSessionForm({
         </Field>
       </div>
       <Field label="Location">
-        <select
+        <Select
           name="location"
           required
           className={inputClass}
@@ -81,23 +84,23 @@ function EditSessionForm({
               {location}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field label="Description">
         <textarea name="description" rows={2} defaultValue={session.description ?? ""} className={inputClass} />
       </Field>
       <div className="flex gap-3">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : "Save Changes"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>
@@ -107,25 +110,14 @@ function EditSessionForm({
 }
 
 export function SessionsList({ sessions }: { sessions: Session[] }) {
-  const router = useRouter();
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  async function onDelete(id: string) {
-    if (!confirm("Delete this training session? Attendance records for it will also be removed."))
-      return;
-    setDeletingId(id);
-    await deleteTrainingSession(id);
-    setDeletingId(null);
-    router.refresh();
-  }
 
   if (sessions.length === 0) {
     return <p className="mt-3 text-sm text-zinc-500">No sessions scheduled yet.</p>;
   }
 
   return (
-    <ul className="mt-4 divide-y divide-black/5 text-sm">
+    <ul className="mt-4 divide-y divide-(--ui-line) text-sm">
       {sessions.map((s) =>
         editingId === s.id ? (
           <li key={s.id} className="py-3">
@@ -149,25 +141,26 @@ export function SessionsList({ sessions }: { sessions: Session[] }) {
             <div className="flex flex-wrap items-center gap-2 sm:flex-none">
               <Link
                 href={`/dashboard/coach/attendance/${recordSlug(s.title, s.id)}`}
-                className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-zinc-50"
+                className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs text-brand-black"
               >
                 Record Attendance
               </Link>
               <button
                 type="button"
                 onClick={() => setEditingId(s.id)}
-                className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-zinc-50"
+                className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs text-brand-black"
               >
                 Edit
               </button>
-              <button
-                type="button"
-                onClick={() => onDelete(s.id)}
-                disabled={deletingId === s.id}
-                className="rounded-full border border-brand-red px-3 py-1.5 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
-              >
-                {deletingId === s.id ? "..." : "Delete"}
-              </button>
+              <ReasonButton
+                label="Delete"
+                className="ui-btn ui-btn-outline px-3 py-1.5 text-xs"
+                needsText={false}
+                prompt="Delete this training session? Attendance records for it will also be removed."
+                hold
+        confirmLabel="Hold to delete"
+                action={() => deleteTrainingSession(s.id)}
+              />
             </div>
           </li>
         )

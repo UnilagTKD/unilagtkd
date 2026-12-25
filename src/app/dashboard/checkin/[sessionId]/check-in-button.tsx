@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { selfCheckIn } from "@/app/dashboard/actions";
+import { Button } from "@/components/portal/button";
 
 export function CheckInButton({ sessionId }: { sessionId: string }) {
   const [state, setState] = useState<
@@ -10,7 +11,7 @@ export function CheckInButton({ sessionId }: { sessionId: string }) {
 
   if (state.status === "done") {
     return (
-      <div className="rounded-xl border border-green-200 bg-green-50 p-6 text-center">
+      <div className="rounded-2xl border border-green-200 bg-green-50 p-6 text-center">
         <p className="text-lg font-semibold text-green-800">You&apos;re checked in.</p>
         <p className="mt-1 text-sm text-green-700">{state.title}</p>
       </div>
@@ -19,9 +20,9 @@ export function CheckInButton({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="text-center">
-      <button
+      <Button
         type="button"
-        disabled={state.status === "busy"}
+        busy={state.status === "busy"}
         onClick={async () => {
           setState({ status: "busy" });
           const result = await selfCheckIn(sessionId);
@@ -31,10 +32,10 @@ export function CheckInButton({ sessionId }: { sessionId: string }) {
             setState({ status: "error", error: result.error });
           }
         }}
-        className="rounded-full bg-brand-red px-8 py-3 text-base font-semibold text-white disabled:opacity-60"
+        className="ui-btn-primary px-8 py-3 text-base"
       >
         {state.status === "busy" ? "Checking in..." : "Check in"}
-      </button>
+      </Button>
       {state.status === "error" && (
         <p className="mt-3 text-sm text-brand-red">{state.error}</p>
       )}

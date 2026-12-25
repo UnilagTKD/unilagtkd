@@ -1,3 +1,5 @@
+import { PillTabs } from "@/components/portal/pill-tabs";
+import { ToolTiles } from "@/components/portal/tool-tiles";
 import { ExcoAppointments } from "@/components/dashboard/exco-appointments";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -32,43 +34,40 @@ export default async function AdminDashboardPage() {
   return (
     <div className="max-w-5xl space-y-8">
       <header>
-        <h1 className="text-2xl font-bold text-brand-black">Administration</h1>
+        <h1 className="ui-title">Administration</h1>
         <p className="mt-1 text-sm text-zinc-600">
           Review membership applications and appoint registered members as coaches or
           Exco officers. Members first apply through the normal registration process.
         </p>
       </header>
 
-      <section className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-        <h2 className="font-semibold">Verifications</h2>
-        <p className="mt-2 text-sm text-zinc-500">{pendingApplications.total} membership applications awaiting verification. Review profile changes and account recovery requests from the verification page.</p>
-        <Link href="/dashboard/admin/verifications" className="mt-3 inline-block text-sm font-semibold text-brand-red">Open verifications &rarr;</Link>
-      </section>
+      {pendingApplications.total > 0 && (
+        <Link href="/dashboard/admin/verifications" className="ui-tile flex flex-wrap items-center justify-between gap-3 p-5">
+          <span><span className="ui-stat-value mr-2">{pendingApplications.total}</span><span className="text-zinc-700">membership {pendingApplications.total === 1 ? "application" : "applications"} waiting for you</span></span>
+          <span className="ui-btn ui-btn-primary px-5 py-2 text-sm">Review now</span>
+        </Link>
+      )}
 
-      <section className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-        <h2 className="font-semibold text-brand-black">Website content</h2>
-        <p className="mt-2 text-sm text-zinc-600">Create, edit, and delete achievements, gallery photos, and blog posts.</p>
-        <Link href="/dashboard/admin/cms" className="mt-3 inline-block text-sm font-semibold text-brand-red">Manage content &rarr;</Link>
-      </section>
+      <ToolTiles label="Administration tools" tiles={[
+        { href: "/dashboard/admin/verifications", title: "Verifications", description: "Approve applications, profile changes and account recovery." },
+        { href: "/dashboard/exco", title: "Exco tools", description: "Dues, content, member records, leave and welfare." },
+        { href: "/dashboard/treasury/admissions", title: "Registration dues", description: "Confirm or decline registration payment receipts." },
+        { href: "/dashboard/admin/examiners", title: "Examiners", description: "Create and email private grading invitations." },
+        { href: "/dashboard/coach/grading", title: "Gradings", description: "Create sessions and manage candidates, scoring and results." },
+        { href: "/dashboard/admin/cms", title: "Website content", description: "Manage achievements, gallery and Insights." },
+        { href: "/dashboard/reports", title: "Monthly summaries", description: "Review reports and manage extra recipients." },
+        { href: "/dashboard/messages", title: "Contact messages", description: "Read messages sent through the public website." },
+      ]} />
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[
-          ["/dashboard/admin/verifications", "Verifications", "Approve applications, profile changes and account recovery."],
-          ["/dashboard/exco", "Exco tools", "Access all Exco office tools, including dues, content, member records, leave, and welfare."],
-          ["/dashboard/treasury/admissions", "Registration dues", "Confirm or decline registration payment receipts."],
-          ["/dashboard/admin/examiners", "Examiners", "Create and email private grading invitations."],
-          ["/dashboard/coach/grading", "Gradings", "Create grading sessions and manage candidates, scoring, and results."],
-          ["/dashboard/admin/cms", "Website content", "Manage achievements, gallery and Insights."],
-          ["/dashboard/reports", "Monthly summaries", "Review reports and manage extra recipients."],
-          ["/dashboard/messages", "Contact messages", "Read messages sent through the public website."],
-        ].map(([href,title,description]) => <Link key={href} href={href} className="rounded-xl border border-blue-100 bg-white p-5 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">{title} ?</h2><p className="mt-2 text-sm text-zinc-600">{description}</p></Link>)}
-      </section>
-      <section className="rounded-xl bg-brand-blue p-6 text-white"><h2 className="font-semibold">Accounts and appointments</h2><p className="mt-2 text-sm">To set a coach account, find an approved member below and change their role to coach. Assign executive offices in Exco appointments. Existing members retain their profile when their role changes.</p><a href="#accounts" className="mt-3 inline-block rounded-full bg-white px-4 py-2 text-sm font-semibold text-brand-blue">Manage accounts</a><p className="mt-4 text-xs text-blue-100">Coaches manage training, attendance, leave and grading results. Admin can access all Exco office tools as well as manage accounts and verifications.</p></section>
-      <Suspense fallback={<p role="status" className="text-sm text-zinc-500">Loading Exco appointments…</p>}>
+      <PillTabs label="People" tabs={[
+        { id: "people", label: "Accounts and roles", count: userRows.length, panel: (<>
+          <p className="max-w-2xl text-sm text-zinc-600">To make someone a coach, find their account here and change their role. Members keep their profile when their role changes.</p>
+          <section id="accounts" className="scroll-mt-6"><UsersRolesTable rows={userRows} currentUserId={admin.id} /></section>
+        </>) },
+        { id: "offices", label: "Exco appointments", panel: (<Suspense fallback={<p role="status" className="text-sm text-zinc-500">Loading Exco appointments…</p>}>
         <ExcoAppointments />
-      </Suspense>
-
-      <section id="accounts" className="scroll-mt-6"><UsersRolesTable rows={userRows} currentUserId={admin.id} /></section>
+      </Suspense>) },
+      ]} />
     </div>
   );
 }

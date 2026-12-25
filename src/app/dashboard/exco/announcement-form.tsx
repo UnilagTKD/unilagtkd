@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Field, inputClass } from "@/components/form/fields";
 import { createAnnouncement } from "../actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function AnnouncementForm() {
   const router = useRouter();
@@ -29,15 +31,15 @@ export function AnnouncementForm() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
       >
-        + New Announcement
+        <span aria-hidden className="ui-plus">+</span> New Announcement
       </button>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-lg border border-black/10 p-4">
+    <form onSubmit={onSubmit} className="ui-open space-y-4 rounded-xl border border-(--ui-line) p-4">
       <Field label="Title">
         <input name="title" required className={inputClass} />
       </Field>
@@ -45,25 +47,25 @@ export function AnnouncementForm() {
         <textarea name="body" required rows={3} className={inputClass} />
       </Field>
       <Field label="Audience">
-        <select name="audience" defaultValue="all" className={inputClass}>
+        <Select name="audience" defaultValue="all" className={inputClass}>
           <option value="all">Everyone</option>
           <option value="students">Students</option>
           <option value="coaches">Coaches</option>
           <option value="exco">Exco</option>
-        </select>
+        </Select>
       </Field>
       <div className="flex gap-3">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Posting..." : "Post"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>

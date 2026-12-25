@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { reviewLeaveRequest } from "../actions";
+import { Button } from "@/components/portal/button";
 
 export function LeaveRequestReview({ requestId }: { requestId: string }) {
   const router = useRouter();
@@ -30,22 +31,21 @@ export function LeaveRequestReview({ requestId }: { requestId: string }) {
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
         placeholder="Note to the member (optional)"
-        className="w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-xs"
+        className="ui-field w-full px-3 py-1.5 text-xs"
       />
       <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={saving}
+        <Button type="button"
+          busy={saving}
           onClick={() => decide("approved")}
-          className="rounded-full bg-green-600 px-3 py-1 text-xs font-semibold text-white hover:bg-green-700 disabled:opacity-60"
+          className="bg-green-700 px-3 py-1 text-xs text-white"
         >
-          {saving ? "Saving..." : "Approve"}
-        </button>
+          Approve
+        </Button>
         <button
           type="button"
           disabled={saving}
           onClick={() => decide("rejected")}
-          className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-60"
+          className="ui-btn ui-btn-quiet px-3 py-1 text-xs hover:bg-zinc-100"
         >
           Decline
         </button>

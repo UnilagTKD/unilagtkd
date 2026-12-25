@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { Field, inputClass } from "@/components/form/fields";
 import type { membershipFitness } from "@/db/schema";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 const METRICS = [
   ["jumpingJacks", "Jumping jacks"],
@@ -50,7 +52,7 @@ export function FitnessForm({ userId, name, result }: {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4 rounded-xl border bg-white p-5">
+    <form onSubmit={submit} className="ui-card space-y-4 p-5">
       <h2 className="font-semibold">{name}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         {METRICS.map(([key, label]) => (
@@ -60,15 +62,15 @@ export function FitnessForm({ userId, name, result }: {
         ))}
       </div>
       <Field label="Shuttle result">
-        <select name="shuttle" required className={inputClass} defaultValue={result ? (result.shuttlePassed ? "pass" : "fail") : ""}>
+        <Select name="shuttle" required className={inputClass} defaultValue={result ? (result.shuttlePassed ? "pass" : "fail") : ""}>
           <option value="" disabled>Select a result</option>
           <option value="pass">Pass</option>
           <option value="fail">Fail</option>
-        </select>
+        </Select>
       </Field>
-      <button type="submit" disabled={saving} className="rounded-full bg-brand-blue px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+      <Button type="submit" busy={saving} className="bg-brand-blue text-white px-4 py-2 text-sm">
         {saving ? "Saving…" : "Validate scores"}
-      </button>
+      </Button>
       {message && <p role={failed ? "alert" : "status"} className={failed ? "text-sm text-brand-red" : "text-sm text-green-700"}>{message}</p>}
       {needsLogin && <a href="/login" target="_blank" rel="noopener" className="inline-block text-sm font-semibold text-brand-blue underline">Sign in in a new tab</a>}
     </form>

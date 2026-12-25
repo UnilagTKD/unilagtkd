@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { reviewApplication } from "@/app/dashboard/actions";
 import type { ApplicationReviewData as Application } from "@/lib/application-review-data";
+import { Button } from "@/components/portal/button";
 
 export function ApplicationReview({ application }: { application: Application }) {
   const router = useRouter();
@@ -51,7 +52,7 @@ export function ApplicationReview({ application }: { application: Application })
   }
 
   return (
-    <div className="rounded-lg border border-black/10 p-4">
+    <div className="rounded-xl border border-(--ui-line) p-4">
       <div className="flex items-start justify-between">
         <div className="flex items-start gap-3">
           {application.photoData ? (
@@ -63,12 +64,12 @@ export function ApplicationReview({ application }: { application: Application })
               className="h-12 w-12 flex-none rounded-lg object-cover"
             />
           ) : (
-            <div className="flex h-12 w-12 flex-none items-center justify-center rounded-lg bg-zinc-100 text-[10px] text-zinc-400">
+            <div className="flex h-12 w-12 flex-none items-center justify-center rounded-lg bg-zinc-100 text-[10px] text-zinc-500">
               No photo
             </div>
           )}
           <div>
-            <div className="font-semibold text-brand-black">{application.fullName}</div>
+            <div className="text-lg font-semibold tracking-tight text-brand-black">{application.fullName}</div>
             <div className="text-xs text-zinc-500">
               {application.membershipCategory} · {application.department} · {application.email}
             </div>
@@ -85,15 +86,15 @@ export function ApplicationReview({ application }: { application: Application })
 
       {expanded && (
         <dl className="mt-3 grid gap-2 rounded-md bg-zinc-50 p-3 text-xs sm:grid-cols-2">
-          <div><dt className="text-zinc-400">Matric/Staff No.</dt><dd>{application.matricOrStaffNo || "-"}</dd></div>
-          <div><dt className="text-zinc-400">Phone</dt><dd>{application.phone}</dd></div>
-          <div><dt className="text-zinc-400">Faculty / Level</dt><dd>{application.faculty} / {application.levelYear || "-"}</dd></div>
-          <div><dt className="text-zinc-400">Graduation year</dt><dd>{application.graduationYear || "-"}</dd></div>
-          <div><dt className="text-zinc-400">Institution / Occupation</dt><dd>{application.institution || "-"} / {application.occupation || "-"}</dd></div>
-          <div><dt className="text-zinc-400">Prior Training</dt><dd>{application.priorTraining ? `Yes (${application.beltGrade || "unspecified"})` : "No"}</dd></div>
-          <div><dt className="text-zinc-400">Emergency Contact</dt><dd>{application.emergencyContactName} ({application.emergencyContactRelationship}), {application.emergencyContactPhone}</dd></div>
-          <div><dt className="text-zinc-400">Blood Group / Genotype</dt><dd>{application.bloodGroup || "-"} / {application.genotype || "-"}</dd></div>
-          <div className="sm:col-span-2"><dt className="text-zinc-400">Statement of Purpose</dt><dd>{application.statementOfPurpose}</dd></div>
+          <div><dt className="text-zinc-500">Matric/Staff No.</dt><dd>{application.matricOrStaffNo || "-"}</dd></div>
+          <div><dt className="text-zinc-500">Phone</dt><dd>{application.phone}</dd></div>
+          <div><dt className="text-zinc-500">Faculty / Level</dt><dd>{application.faculty} / {application.levelYear || "-"}</dd></div>
+          <div><dt className="text-zinc-500">Graduation year</dt><dd>{application.graduationYear || "-"}</dd></div>
+          <div><dt className="text-zinc-500">Institution / Occupation</dt><dd>{application.institution || "-"} / {application.occupation || "-"}</dd></div>
+          <div><dt className="text-zinc-500">Prior Training</dt><dd>{application.priorTraining ? `Yes (${application.beltGrade || "unspecified"})` : "No"}</dd></div>
+          <div><dt className="text-zinc-500">Emergency Contact</dt><dd>{application.emergencyContactName} ({application.emergencyContactRelationship}), {application.emergencyContactPhone}</dd></div>
+          <div><dt className="text-zinc-500">Blood Group / Genotype</dt><dd>{application.bloodGroup || "-"} / {application.genotype || "-"}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-zinc-500">Statement of Purpose</dt><dd>{application.statementOfPurpose}</dd></div>
         </dl>
       )}
 
@@ -102,7 +103,7 @@ export function ApplicationReview({ application }: { application: Application })
         onChange={(e) => setNotes(e.target.value)}
         placeholder="Optional review notes"
         rows={2}
-        className="mt-3 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+        className="ui-field mt-3 w-full px-3 py-2 text-xs"
       />
       <p className="mt-3 text-sm text-zinc-600">
         Semester dues: {application.semesterLabel || "Not supplied"} · ₦
@@ -117,36 +118,34 @@ export function ApplicationReview({ application }: { application: Application })
           approving; current semester dues remain unpaid.
         </p>
       )}
-      <label className="mt-3 block text-xs font-medium text-zinc-700">Confirm surname for initial login<input value={surname} onChange={event => setSurname(event.target.value)} maxLength={100} className="mt-1 block w-full rounded-lg border border-zinc-300 px-3 py-2" /></label>
+      <label className="mt-3 block text-xs font-medium text-zinc-700">Confirm surname for initial login<input value={surname} onChange={event => setSurname(event.target.value)} maxLength={100} className="ui-field mt-1 block w-full px-3 py-2" /></label>
       {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
 
       <div className="mt-3 flex gap-3">
-        <button
-          type="button"
+        <Button type="button"
+          busy={submitting === "approved"}
           disabled={
             submitting !== null ||
             (application.paymentStatus !== "confirmed" &&
               application.paymentStatus !== "not_required")
           }
           onClick={() => decide("approved")}
-          className="rounded-full bg-brand-red px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+          className="ui-btn-primary px-4 py-1.5 text-xs"
         >
-          {submitting === "approved"
-            ? "Approving..."
-            : application.paymentStatus === "confirmed"
-              ? "Approve"
-              : application.paymentStatus === "not_required"
-                ? "Approve with unpaid dues"
-                : "Awaiting payment confirmation"}
-        </button>
-        <button
+          {application.paymentStatus === "confirmed"
+            ? "Approve"
+            : application.paymentStatus === "not_required"
+              ? "Approve with unpaid dues"
+              : "Awaiting payment confirmation"}
+        </Button>
+        <Button busy={submitting === "rejected"}
           type="button"
           disabled={submitting !== null}
           onClick={() => decide("rejected")}
-          className="rounded-full border border-zinc-300 px-4 py-1.5 text-xs font-medium text-zinc-700 disabled:opacity-60"
+          className="ui-btn-quiet px-4 py-1.5 text-xs"
         >
           {submitting === "rejected" ? "Rejecting..." : "Reject"}
-        </button>
+        </Button>
       </div>
     </div>
   );

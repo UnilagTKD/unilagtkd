@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { expectOk } from "@/lib/expect-ok";
 import { setGradingFee } from "../actions";
+import { Button } from "@/components/portal/button";
 
 export function GradingFeeControl({
   gradingId,
@@ -23,7 +25,7 @@ export function GradingFeeControl({
     setSaving(true);
     setError(null);
     try {
-      await setGradingFee(gradingId, value);
+      expectOk(await setGradingFee(gradingId, value));
       setEditing(false);
       router.refresh();
     } catch (err) {
@@ -69,16 +71,16 @@ export function GradingFeeControl({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder="Blank clears the fee"
-          className="w-40 rounded-lg border border-zinc-300 px-3 py-1.5 text-sm"
+          className="ui-field w-40 px-3 py-1.5 text-sm"
         />
-        <button
+        <Button
           type="button"
-          disabled={saving}
+          busy={saving}
           onClick={save}
-          className="rounded-full bg-brand-red px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+          className="ui-btn-primary px-4 py-1.5 text-xs"
         >
           {saving ? "Saving..." : "Save"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => {
@@ -86,14 +88,14 @@ export function GradingFeeControl({
             setEditing(false);
             setError(null);
           }}
-          className="rounded-full border border-zinc-300 px-4 py-1.5 text-xs font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-1.5 text-xs"
         >
           Cancel
         </button>
       </div>
       <p className="mt-2 text-xs text-zinc-500">
-        Candidates already entered are billed as soon as a fee is set. Clearing the fee
-        stops future candidates being charged but leaves existing charges in place.
+        Candidates who have not been charged yet are billed as soon as a fee is set. Charges
+        already raised stay as they are, whether you change the fee or clear it.
       </p>
       {error && <p className="mt-2 text-xs text-brand-red">{error}</p>}
     </div>

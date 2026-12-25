@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { expectOk } from "@/lib/expect-ok";
 import { createExternalExaminerInvite } from "../actions";
+import { CopyButton } from "@/components/copy-button";
+import { Button } from "@/components/portal/button";
 
 export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string }) {
   const router = useRouter();
@@ -16,21 +19,17 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     setInvite(null);
-    setCopyMessage(null);
 
     try {
-      const result = await createExternalExaminerInvite({
-        gradingId,
-        examinerName,
-        examinerEmail,
-      });
+      const result = expectOk(
+        await createExternalExaminerInvite({ gradingId, examinerName, examinerEmail })
+      );
       setInvite(result);
       setExaminerName("");
       setExaminerEmail("");
@@ -43,11 +42,11 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
   }
 
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
-      <h2 className="font-semibold text-brand-black">External Examiner</h2>
+    <div className="ui-card p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-brand-black">External Examiner</h2>
       <p className="mt-1 text-sm text-zinc-500">
-        Invite an examiner to submit marks for this grading only. The private link expires
-        after 7 days. You can invite several examiners and appoint one as chief below.
+        Invite an examiner to submit marks for this grading only. The private link works
+        for at least 7 days and until two days after the grading. You can invite several examiners and appoint one as chief below.
       </p>
 
       <form onSubmit={submit} className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -58,7 +57,7 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
             maxLength={255}
             value={examinerName}
             onChange={(event) => setExaminerName(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-normal text-zinc-900"
+            className="ui-field mt-1 w-full px-3 py-2 text-sm font-normal text-zinc-900"
           />
         </label>
         <label className="text-sm font-medium text-zinc-700">
@@ -69,17 +68,17 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
             maxLength={255}
             value={examinerEmail}
             onChange={(event) => setExaminerEmail(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-normal text-zinc-900"
+            className="ui-field mt-1 w-full px-3 py-2 text-sm font-normal text-zinc-900"
           />
         </label>
         <div className="sm:col-span-2">
-          <button
+          <Button
             type="submit"
-            disabled={busy}
-            className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            busy={busy}
+            className="ui-btn-primary px-4 py-2 text-sm"
           >
             {busy ? "Creating link..." : "Create and email link"}
-          </button>
+          </Button>
         </div>
       </form>
 
@@ -106,22 +105,8 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
               onFocus={(event) => event.currentTarget.select()}
               className="min-w-0 flex-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs text-zinc-800"
             />
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(invite.inviteUrl);
-                  setCopyMessage("Link copied.");
-                } catch {
-                  setCopyMessage("Copy failed. Select the link and copy it manually.");
-                }
-              }}
-              className="rounded-lg border border-blue-300 bg-white px-3 py-2 text-xs font-medium text-blue-900"
-            >
-              Copy link
-            </button>
+            <CopyButton value={invite.inviteUrl} label="Copy link" />
           </div>
-          {copyMessage && <p className="mt-1 text-xs text-blue-900">{copyMessage}</p>}
         </div>
       )}
     </div>

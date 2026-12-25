@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Field, inputClass } from "@/components/form/fields";
+import { expectOk } from "@/lib/expect-ok";
 import { registerGradingCandidate } from "../actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 type Option = {
   targetBeltId: string;
@@ -53,12 +56,14 @@ export function AddCandidateForm({
     setSubmitting(true);
     setError(null);
     try {
-      await registerGradingCandidate({
-        gradingId,
-        userId: memberId,
-        targetBeltId,
-        overrideReason: overrideReason.trim() || undefined,
-      });
+      expectOk(
+        await registerGradingCandidate({
+          gradingId,
+          userId: memberId,
+          targetBeltId,
+          overrideReason: overrideReason.trim() || undefined,
+        })
+      );
       setMemberId("");
       setTargetBeltId("");
       setOverrideReason("");
@@ -82,7 +87,7 @@ export function AddCandidateForm({
     <form onSubmit={submit} className="mt-4 space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Member">
-          <select
+          <Select
             value={memberId}
             onChange={(e) => pickMember(e.target.value)}
             className={inputClass}
@@ -93,11 +98,11 @@ export function AddCandidateForm({
                 {m.name} ({m.currentRank})
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
 
         <Field label="Grading to">
-          <select
+          <Select
             value={targetBeltId}
             onChange={(e) => {
               setTargetBeltId(e.target.value);
@@ -109,14 +114,15 @@ export function AddCandidateForm({
             {member ? (
               member.options.map((o) => (
                 <option key={o.targetBeltId} value={o.targetBeltId}>
-                  {o.targetLabel} · {o.isDouble ? "double" : "single"}
-                  {o.eligible ? "" : " · guidance"}
+                  {o.targetLabel}
+                  {o.isDouble ? " · double" : ""}
+                  {o.eligible ? "" : " · requirements not met"}
                 </option>
               ))
             ) : (
               <option value="">Select a member first</option>
             )}
-          </select>
+          </Select>
         </Field>
       </div>
 
@@ -129,34 +135,32 @@ export function AddCandidateForm({
 
       {option && !option.eligible && (
         <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-3 text-xs text-yellow-900">
-          <div className="font-semibold">Eligibility guidance for {member?.name}:</div>
+          <div className="font-semibold">{member?.name} does not meet every requirement:</div>
           <ul className="mt-1 list-inside list-disc">
             {option.blockers.map((b, i) => (
               <li key={i}>{b}</li>
             ))}
           </ul>
-          <p className="mt-2">
-            These are recommendations only. They do not prevent a coach from entering or
-            promoting the candidate.
-          </p>
         </div>
       )}
 
       {option?.isDouble && (
         <p className="rounded-lg bg-blue-50 p-3 text-xs text-blue-800">
           A double grading to {option.targetLabel}: it skips a belt outright, so the candidate
-          performs the forms across both belts. The panel makes the final decision and picks
-          the geup within the target belt when marking.
+          performs the forms across both belts. The panel chooses junior or senior within the new
+          belt when marking.
         </p>
       )}
 
       {option && !option.eligible && (
-        <Field label="Coach note on eligibility (optional)">
+        <Field label="Reason for entering them anyway (required)">
           <textarea
             value={overrideReason}
             onChange={(e) => setOverrideReason(e.target.value)}
             rows={2}
-            placeholder="Optional context for the panel."
+            required
+            minLength={5}
+            placeholder="This is kept on the grading record."
             className={inputClass}
           />
         </Field>
@@ -164,13 +168,13 @@ export function AddCandidateForm({
 
       {error && <p className="text-sm text-brand-red">{error}</p>}
 
-      <button
+      <Button busy={submitting}
         type="submit"
         disabled={submitting || !memberId || !targetBeltId}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+        className="ui-btn-primary px-4 py-2 text-sm"
       >
         {submitting ? "Entering..." : "Enter Candidate"}
-      </button>
+      </Button>
     </form>
   );
 }

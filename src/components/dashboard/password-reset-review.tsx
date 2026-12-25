@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { issuePasswordResetLink, dismissPasswordResetRequest } from "@/app/dashboard/actions";
+import { Button } from "@/components/portal/button";
 
 export type ResetRequest = {
   id: string;
@@ -53,10 +54,10 @@ export function PasswordResetReview({ request }: { request: ResetRequest }) {
   }
 
   return (
-    <div className="rounded-lg border border-black/10 p-4">
+    <div className="rounded-xl border border-(--ui-line) p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="font-semibold text-brand-black">
+          <div className="text-lg font-semibold tracking-tight text-brand-black">
             {request.fullName || request.email}
           </div>
           <div className="text-xs text-zinc-500">
@@ -67,22 +68,22 @@ export function PasswordResetReview({ request }: { request: ResetRequest }) {
           </div>
         </div>
         <div className="flex gap-3">
-          <button
-            type="button"
+          <Button type="button"
+            busy={busy === "issue"}
             disabled={busy !== null}
             onClick={issue}
-            className="rounded-full bg-brand-red px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+            className="ui-btn-primary px-4 py-1.5 text-xs"
           >
-            {busy === "issue" ? "Issuing..." : "Issue reset link"}
-          </button>
-          <button
+            Issue reset link
+          </Button>
+          <Button busy={busy === "dismiss"}
             type="button"
             disabled={busy !== null}
             onClick={dismiss}
-            className="rounded-full border border-zinc-300 px-4 py-1.5 text-xs font-medium text-zinc-700 disabled:opacity-60"
+            className="ui-btn-quiet px-4 py-1.5 text-xs"
           >
             {busy === "dismiss" ? "Dismissing..." : "Dismiss"}
-          </button>
+          </Button>
         </div>
       </div>
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { reportPayment } from "@/app/dashboard/actions";
 import { PaymentReceiptUpload } from "./payment-receipt-upload";
+import { Button } from "@/components/portal/button";
 
 export function ReportPaymentButton() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export function ReportPaymentButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-full bg-brand-red px-5 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary px-5 py-2 text-sm"
       >
         Verify Payment
       </button>
@@ -47,7 +48,7 @@ export function ReportPaymentButton() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="rounded-lg border border-black/10 bg-zinc-50 p-4">
+    <form onSubmit={onSubmit} className="ui-open rounded-xl border border-(--ui-line) bg-zinc-50 p-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-xs font-medium text-zinc-600 sm:col-span-2">
           What was this for?
@@ -56,7 +57,7 @@ export function ReportPaymentButton() {
             onChange={(e) => setPeriodLabel(e.target.value)}
             placeholder="e.g. 2026 Reactivation"
             required
-            className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm"
+            className="ui-field mt-1 w-full px-3 py-1.5 text-sm"
           />
         </label>
         <label className="text-xs font-medium text-zinc-600">
@@ -68,7 +69,7 @@ export function ReportPaymentButton() {
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             required
-            className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm"
+            className="ui-field mt-1 w-full px-3 py-1.5 text-sm"
           />
         </label>
       </div>
@@ -77,7 +78,7 @@ export function ReportPaymentButton() {
         <input
           value={reference}
           onChange={(e) => setReference(e.target.value)}
-          className="mt-1 w-full rounded-md border border-zinc-300 px-3 py-1.5 text-sm"
+          className="ui-field mt-1 w-full px-3 py-1.5 text-sm"
         />
       </label>
 
@@ -85,17 +86,17 @@ export function ReportPaymentButton() {
       {error && <p className="mt-2 text-xs text-brand-red">{error}</p>}
 
       <div className="mt-3 flex gap-3">
-        <button
+        <Button
           type="submit"
-          disabled={saving}
-          className="rounded-full bg-brand-red px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+          busy={saving}
+          className="ui-btn-primary px-4 py-1.5 text-xs"
         >
           {saving ? "Submitting..." : "Submit for confirmation"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-full border border-zinc-300 px-4 py-1.5 text-xs font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-1.5 text-xs"
         >
           Cancel
         </button>

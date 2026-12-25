@@ -10,7 +10,7 @@ export default async function VerificationsPage() {
 
   return (
     <div className="max-w-4xl space-y-4">
-      <h1 className="text-2xl font-bold text-brand-black">Verifications</h1>
+      <h1 className="ui-title">Verifications</h1>
       <ProfileChangeReviewPanel />
     </div>
   );

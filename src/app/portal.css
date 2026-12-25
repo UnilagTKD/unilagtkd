@@ -1,0 +1,691 @@
+/* Portal design layer: shared by every signed-in dashboard and the examiner
+   score sheet. Lives in `components` so Tailwind utilities still win. */
+:root {
+  --ui-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ui-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ui-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ui-spring: linear(0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1);
+  --ui-page: #f3f4fa;
+  --ui-line: #dfe1ee;
+  --ui-tint: #e9ebf8;
+  --ui-shadow: 0 1px 2px rgb(10 18 104 / 0.05), 0 8px 24px -16px rgb(10 18 104 / 0.18);
+}
+
+@layer components {
+  /* ---- Surfaces ---- */
+  .ui-card {
+    border: 1px solid var(--ui-line);
+    border-radius: 1.125rem;
+    background: #fff;
+    box-shadow: var(--ui-shadow);
+  }
+  .ui-title {
+    font-size: 1.75rem;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+    color: var(--brand-black);
+  }
+  .ui-stat-value {
+    font-size: 1.75rem;
+    line-height: 1.15;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--brand-black);
+  }
+  .ui-tile {
+    position: relative;
+    display: block;
+    border: 1px solid var(--ui-line);
+    border-radius: 1.125rem;
+    background: #fff;
+    transition: transform 160ms var(--ui-ease-out), border-color 160ms ease;
+  }
+  .ui-tile:active { transform: scale(0.98); }
+
+  /* ---- Buttons ---- */
+  .ui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.25rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 220ms var(--ui-ease-out), background-color 200ms ease,
+      border-color 200ms ease, color 200ms ease, opacity 200ms ease, box-shadow 200ms ease;
+  }
+  .ui-btn:active:not(:disabled) { transform: scale(0.97); }
+  .ui-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+  .ui-btn[aria-busy="true"] { cursor: progress; opacity: 0.85; }
+  .ui-spinner {
+    flex: none;
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 999px;
+    animation: ui-spin 700ms linear infinite;
+  }
+  /* In a button the loader opens only if the wait is long enough to notice. */
+  .ui-btn > .ui-spinner {
+    animation: ui-spin 700ms linear infinite, ui-loader-in 220ms 300ms var(--ui-ease-out) both;
+  }
+
+  /* ---- One small motion per kind of action ---- */
+  .ui-btn-mark { flex: none; width: 1.1em; height: 1.1em; }
+  .ui-btn-mark path { stroke-dasharray: 1; animation: ui-draw 340ms 60ms var(--ui-ease-out) both; }
+  .ui-swap-in { display: inline-flex; align-items: center; gap: 0.4rem; animation: ui-swap 240ms var(--ui-ease-out); }
+  .ui-plus, .ui-next, .ui-drop { display: inline-block; transition: transform 260ms var(--ui-ease-out); }
+  .ui-drop { flex: none; width: 1em; height: 1em; }
+  .ui-btn:active .ui-plus { transform: rotate(90deg); }
+  .ui-btn:active .ui-next { transform: translateX(4px); }
+  .ui-btn:active .ui-drop { transform: translateY(2px); }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-btn:hover .ui-plus { transform: rotate(90deg); }
+    .ui-btn:hover .ui-next { transform: translateX(4px); }
+    .ui-btn:hover .ui-drop { transform: translateY(2px); }
+  }
+  /* A form that a button reveals eases down from where the button was. */
+  .ui-open { animation: ui-open 280ms var(--ui-ease-out); transform-origin: top; }
+
+  /* ---- Hold to confirm ---- */
+  .ui-hold {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  .ui-hold-fill {
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    opacity: 0.26;
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 200ms var(--ui-ease-out);
+  }
+  .ui-hold[data-state="holding"] .ui-hold-fill {
+    clip-path: inset(0);
+    transition: clip-path var(--hold) linear;
+  }
+  .ui-hold[data-state="early"] { animation: ui-nudge 320ms var(--ui-ease-out); }
+  .ui-hold-face { position: relative; display: grid; place-items: center; }
+  .ui-hold-face > * { grid-area: 1 / 1; white-space: nowrap; }
+  .ui-btn-primary { background: var(--brand-red); color: #fff; }
+  .ui-btn-quiet { border-color: #c9cce0; background: #fff; color: #34374f; }
+  .ui-btn-outline { border-color: var(--brand-red); background: #fff; color: var(--brand-red); }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-btn-primary:hover:not(:disabled) { background: #a90c26; box-shadow: 0 6px 16px -8px rgb(200 16 46 / 0.55); }
+    .ui-btn-quiet:hover:not(:disabled) { border-color: var(--brand-blue); color: var(--brand-blue); }
+    .ui-btn-outline:hover:not(:disabled) { background: var(--brand-red); color: #fff; }
+    .ui-tile:hover { border-color: #aab1e4; }
+  }
+
+  /* ---- Log In: pill, loader, then a check or a cross ---- */
+  .ui-login {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 2.75rem;
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    background: var(--brand-red);
+    cursor: pointer;
+    clip-path: inset(0 0 round 999px);
+    transition: clip-path 420ms var(--ui-ease-in-out), background-color 240ms ease,
+      transform 460ms var(--ui-spring);
+  }
+  .ui-login > * { grid-area: 1 / 1; }
+  .ui-login:active:not(:disabled) { transform: scale(0.96); transition-duration: 420ms, 240ms, 90ms; }
+  .ui-login:focus-visible { background: var(--brand-red-dark); }
+  .ui-login:disabled { cursor: progress; }
+  .ui-login:not([data-stage="idle"]) { clip-path: inset(0 calc(50% - 1.375rem) round 999px); }
+  .ui-login[data-stage="welcome"] { background: #15803d; animation: ui-login-pop 460ms var(--ui-ease-out); }
+  .ui-login[data-stage="refused"] { background: var(--brand-red-dark); animation: ui-shake 460ms var(--ui-ease-out); }
+  .ui-login-label { transition: opacity 200ms 140ms ease, transform 320ms 100ms var(--ui-ease-out); }
+  .ui-login:not([data-stage="idle"]) .ui-login-label { opacity: 0; transform: scale(0.95); transition-delay: 0ms; }
+  .ui-login-mark { width: 2.75rem; height: 2.75rem; opacity: 0; transition: opacity 160ms ease; }
+  .ui-login:not([data-stage="idle"]) .ui-login-mark { opacity: 1; }
+  .ui-login-ring {
+    transform-origin: center;
+    stroke-dasharray: 0.28 1;
+    transition: stroke-dasharray 260ms var(--ui-ease-out), opacity 200ms 160ms ease;
+  }
+  .ui-login[data-stage="checking"] .ui-login-ring { animation: ui-spin 700ms linear infinite; }
+  .ui-login:is([data-stage="welcome"], [data-stage="refused"]) .ui-login-ring { stroke-dasharray: 1 1; opacity: 0; }
+  .ui-login-check, .ui-login-cross { visibility: hidden; stroke-dasharray: 1; }
+  .ui-login[data-stage="welcome"] .ui-login-check,
+  .ui-login[data-stage="refused"] .ui-login-cross {
+    visibility: visible;
+    animation: ui-draw 320ms 120ms var(--ui-ease-out) both;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-login:hover:not(:disabled) { background: #a90c26; }
+  }
+
+  /* ---- Fields ---- */
+  .ui-field {
+    border: 1px solid #c9cce0;
+    border-radius: 0.75rem;
+    background-color: #fff;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .ui-field:focus {
+    border-color: var(--brand-blue);
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(22 32 158 / 0.14);
+  }
+  .ui-field:disabled { background-color: #f3f4fa; color: #6b6e85; }
+
+  /* ---- Select: our own trigger and menu over a real, hidden select ---- */
+  .ui-select {
+    position: relative;
+    display: inline-grid;
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 100%;
+    text-align: left;
+  }
+  .ui-select-trigger {
+    grid-area: 1 / 1;
+    display: flex !important; /* wins over a `block` passed by the page */
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    min-width: 0;
+    background-color: #fff;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms var(--ui-ease-out);
+  }
+  .ui-select-trigger:active:not(:disabled) { transform: scale(0.985); }
+  .ui-select-trigger:focus-visible,
+  .ui-select-trigger[aria-expanded="true"] {
+    border-color: var(--brand-blue);
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(22 32 158 / 0.14);
+  }
+  .ui-select-trigger[aria-invalid="true"] { border-color: var(--brand-red); }
+  .ui-select-trigger:disabled { cursor: not-allowed; background-color: #f3f4fa; color: #6b6e85; }
+  .ui-select-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ui-select-value[data-placeholder] { color: #5d6078; }
+  .ui-select-swap { animation: ui-swap 220ms var(--ui-ease-out); }
+  .ui-select-chevron {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    color: #5d6078;
+    transition: transform 420ms var(--ui-spring);
+  }
+  .ui-select-trigger[aria-expanded="true"] .ui-select-chevron { transform: rotate(180deg); }
+  /* Sizes the control to its longest option, like a normal select. */
+  .ui-select-native { grid-area: 1 / 1; min-width: 0; width: 100%; opacity: 0; pointer-events: none; }
+
+  .ui-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    max-width: min(calc(100vw - 1rem), 26rem);
+    overflow: hidden;
+    border: 1px solid var(--ui-line);
+    border-radius: 1rem;
+    background: #fff;
+    color: var(--brand-black);
+    box-shadow: 0 2px 6px rgb(10 18 104 / 0.08), 0 24px 48px -16px rgb(10 18 104 / 0.34);
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+    transform-origin: top left;
+    transition: opacity 140ms var(--ui-ease-out), transform 140ms var(--ui-ease-out),
+      overlay 140ms allow-discrete, display 140ms allow-discrete;
+  }
+  .ui-menu[data-side="top"] { transform: translateY(6px) scale(0.96); transform-origin: bottom left; }
+  .ui-menu:popover-open {
+    display: flex;
+    flex-direction: column;
+    opacity: 1;
+    transform: none;
+    transition-duration: 220ms;
+  }
+  @starting-style {
+    .ui-menu:popover-open { opacity: 0; transform: translateY(-6px) scale(0.96); }
+    .ui-menu[data-side="top"]:popover-open { transform: translateY(6px) scale(0.96); }
+  }
+  .ui-menu-search {
+    flex: none;
+    border-bottom: 1px solid var(--ui-line);
+    padding: 0.75rem 1rem;
+    font-size: 1rem;
+    outline: none;
+  }
+  .ui-menu-search::placeholder { color: #5d6078; }
+  .ui-menu-list {
+    position: relative;
+    isolation: isolate;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.375rem;
+    scrollbar-width: thin;
+    scrollbar-color: #c9cce0 transparent;
+  }
+  .ui-menu-glide {
+    position: absolute;
+    top: 0;
+    left: 0.375rem;
+    right: 0.375rem;
+    z-index: -1;
+    border-radius: 0.7rem;
+    background: var(--brand-blue);
+    opacity: 0;
+    transition: transform 240ms var(--ui-ease-out), height 240ms var(--ui-ease-out), opacity 140ms ease;
+  }
+  .ui-menu-glide[data-on] { opacity: 1; }
+  .ui-menu-glide[data-instant] { transition: none; }
+  .ui-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: color 140ms ease;
+  }
+  .ui-option-label { min-width: 0; overflow-wrap: anywhere; transition: transform 240ms var(--ui-ease-out); }
+  .ui-option[data-active] { color: #fff; }
+  .ui-option[data-active] .ui-option-label { transform: translateX(4px); }
+  .ui-option[aria-selected="true"] { font-weight: 600; }
+  .ui-option[aria-disabled] { color: #74778d; cursor: not-allowed; }
+  .ui-option-check { flex: none; width: 1rem; height: 1rem; visibility: hidden; stroke-dasharray: 1; }
+  .ui-option[aria-selected="true"] .ui-option-check { visibility: visible; }
+  .ui-menu:popover-open .ui-option[aria-selected="true"] .ui-option-check { animation: ui-draw 320ms 80ms var(--ui-ease-out) both; }
+  @media (pointer: coarse) { .ui-option { min-height: 2.75rem; } }
+
+  /* ---- Tick boxes ---- */
+  input[type="checkbox"]:not(.ui-switch) {
+    flex: none;
+    display: inline-grid;
+    place-content: center;
+    appearance: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 1.5px solid #8b8fab;
+    border-radius: 0.375rem;
+    background: #fff;
+    vertical-align: middle;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 360ms var(--ui-spring);
+  }
+  input[type="checkbox"]:not(.ui-switch)::before {
+    content: "";
+    width: 0.625rem;
+    height: 0.625rem;
+    background: #fff;
+    clip-path: polygon(14% 44%, 0 60%, 40% 100%, 100% 20%, 84% 8%, 38% 70%);
+    opacity: 0;
+    transform: scale(0.6) rotate(-12deg);
+    transition: transform 320ms var(--ui-spring), opacity 100ms ease;
+  }
+  input[type="checkbox"]:not(.ui-switch):checked { border-color: var(--brand-blue); background: var(--brand-blue); }
+  input[type="checkbox"]:not(.ui-switch):checked::before { opacity: 1; transform: none; }
+  input[type="checkbox"]:not(.ui-switch):active:not(:disabled) { transform: scale(0.86); }
+  input[type="checkbox"]:not(.ui-switch):focus-visible { outline: 2px solid var(--brand-blue); outline-offset: 2px; }
+  input[type="checkbox"]:not(.ui-switch):disabled { cursor: not-allowed; opacity: 0.5; }
+
+  /* ---- Squash switch: a real checkbox, so labels, forms and keys just work ---- */
+  .ui-switch {
+    position: relative;
+    flex: none;
+    appearance: none;
+    width: 3rem;
+    height: 1.75rem;
+    border-radius: 999px;
+    background: #b9bdd3;
+    cursor: pointer;
+    transition: background-color 200ms ease;
+  }
+  .ui-switch::before {
+    content: "";
+    position: absolute;
+    top: 0.1875rem;
+    left: 0.1875rem;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(10 18 104 / 0.35);
+    transform-origin: left center;
+    transition: translate 480ms var(--ui-spring), scale 200ms var(--ui-ease-out);
+  }
+  .ui-switch:checked { background: var(--brand-blue); }
+  .ui-switch:checked::before { translate: 1.25rem 0; transform-origin: right center; }
+  .ui-switch:active:not(:disabled)::before { scale: 1.28 0.86; }
+  .ui-switch:disabled { cursor: not-allowed; opacity: 0.55; }
+
+  /* ---- Glide: one highlight that travels between items ---- */
+  .ui-glide-group { position: relative; isolation: isolate; }
+  .ui-glide {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    border-radius: 0.75rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: transform 220ms var(--ui-ease-out), width 220ms var(--ui-ease-out),
+      height 220ms var(--ui-ease-out), opacity 160ms ease;
+  }
+  .ui-glide[data-on] { opacity: 1; }
+  .ui-glide[data-instant] { transition: opacity 160ms ease; }
+
+  /* ---- Pill tabs ---- */
+  .ui-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    border-radius: 999px;
+    background: #e3e5f2;
+  }
+  .ui-tabs::-webkit-scrollbar { display: none; }
+  .ui-tabs-track { position: relative; width: max-content; }
+  .ui-tabs-row { display: flex; padding: 0.25rem; }
+  .ui-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: #4a4d68;
+    cursor: pointer;
+    transition: color 160ms ease;
+  }
+  .ui-tabs-track:not([data-ready]) .ui-tab[data-active] { background: var(--brand-blue); color: #fff; }
+  .ui-tabs-copy {
+    position: absolute;
+    inset: 0;
+    background: var(--brand-blue);
+    pointer-events: none;
+    clip-path: inset(0 100% 0 0 round 999px);
+    transition: clip-path 280ms var(--ui-ease-in-out);
+  }
+  .ui-tabs-track[data-instant] .ui-tabs-copy { transition: none; }
+  .ui-tabs-copy .ui-tab { color: #fff; }
+  .ui-tab-count {
+    min-width: 1.25rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: rgb(22 32 158 / 0.1);
+    font-size: 0.6875rem;
+    line-height: 1.25rem;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-tabs-copy .ui-tab-count { background: rgb(255 255 255 / 0.22); }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-tab:hover { color: var(--brand-blue); }
+  }
+  .ui-panel { animation: ui-panel 220ms var(--ui-ease-out); }
+
+  /* ---- Sidebar ---- */
+  .ui-nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.75rem;
+    color: #d5daff;
+    transition: color 160ms ease, transform 160ms var(--ui-ease-out);
+  }
+  .ui-nav-link:active { transform: scale(0.98); }
+  .ui-nav-link[data-active] { color: #fff; }
+  nav:not([data-ready]) > .ui-nav-group .ui-nav-link[data-active] { background: var(--brand-red); }
+  .ui-nav-link:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-nav-link:hover { color: #fff; }
+  }
+
+  /* ---- Phone bar and sheet ---- */
+  .ui-sheet {
+    width: 100%;
+    max-width: none;
+    max-height: 88dvh;
+    margin: auto 0 0;
+    overflow: hidden;
+    border-radius: 1.5rem 1.5rem 0 0;
+    background: var(--brand-blue);
+    color: #fff;
+    transform: translateY(100%);
+    transition: transform 320ms var(--ui-ease-drawer), overlay 320ms allow-discrete,
+      display 320ms allow-discrete;
+  }
+  .ui-sheet[open] { display: flex; flex-direction: column; transform: translateY(0); }
+  .ui-sheet[data-dragging] { transition: none; }
+  .ui-sheet::backdrop {
+    background: rgb(6 9 52 / 0.55);
+    opacity: 0;
+    transition: opacity 320ms ease, overlay 320ms allow-discrete, display 320ms allow-discrete;
+  }
+  .ui-sheet[open]::backdrop { opacity: 1; }
+  @starting-style {
+    .ui-sheet[open] { transform: translateY(100%); }
+    .ui-sheet[open]::backdrop { opacity: 0; }
+  }
+
+  /* ---- Belt promotion pop-out dialog ---- */
+  .ui-celebration {
+    width: min(calc(100% - 2rem), 28rem);
+    max-width: none;
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--ui-line);
+    border-radius: 1.5rem;
+    background:
+      repeating-linear-gradient(90deg, rgb(10 18 104 / 0.028) 0 1px, transparent 1px 5px),
+      repeating-linear-gradient(0deg, rgb(10 18 104 / 0.02) 0 1px, transparent 1px 5px),
+      #fdfdfb;
+    color: var(--brand-black);
+    box-shadow: 0 24px 64px -20px rgb(6 9 52 / 0.48), 0 2px 6px rgb(6 9 52 / 0.08);
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+    transition: transform 380ms var(--ui-spring), opacity 240ms var(--ui-ease-out),
+      overlay 240ms allow-discrete, display 240ms allow-discrete;
+  }
+  .ui-celebration[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  .ui-celebration::backdrop {
+    background: rgb(6 9 52 / 0.56);
+    opacity: 0;
+    transition: opacity 260ms ease, overlay 260ms allow-discrete, display 260ms allow-discrete;
+  }
+  .ui-celebration[open]::backdrop { opacity: 1; }
+  @starting-style {
+    .ui-celebration[open] { opacity: 0; transform: translateY(18px) scale(0.95); }
+    .ui-celebration[open]::backdrop { opacity: 0; }
+  }
+  .ui-belt-showcase {
+    position: relative;
+    height: 3.5rem;
+    border-block: 1px solid var(--belt-edge);
+    background:
+      repeating-linear-gradient(180deg, transparent 0 7px, var(--belt-stitch) 7px 8px),
+      var(--belt);
+    box-shadow: 0 10px 20px -10px rgb(6 9 52 / 0.5);
+    transition: background-color 360ms var(--ui-ease-out), border-color 360ms var(--ui-ease-out);
+  }
+  .ui-belt-pop {
+    animation: ui-belt-pop 460ms var(--ui-spring) both;
+  }
+  .ui-stripe-in {
+    animation: ui-stripe-in 380ms var(--ui-ease-out) both;
+  }
+
+  /* ---- Meters and rings ---- */
+  .ui-meter { position: relative; height: 0.5rem; border-radius: 999px; background: var(--ui-tint); }
+  .ui-meter > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--brand-blue);
+    transform-origin: left;
+    animation: ui-grow 600ms var(--ui-ease-out) both;
+  }
+  .ui-meter > i {
+    position: absolute;
+    top: -0.1875rem;
+    bottom: -0.1875rem;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--brand-black);
+  }
+  .ui-ring { animation: ui-ring 700ms var(--ui-ease-out) both; }
+
+  /* ---- Dobok hero: ribbed cotton with the member's belt tied across it ---- */
+  .ui-dobok {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--ui-line);
+    border-radius: 1.5rem;
+    background:
+      repeating-linear-gradient(90deg, rgb(10 18 104 / 0.028) 0 1px, transparent 1px 5px),
+      repeating-linear-gradient(0deg, rgb(10 18 104 / 0.02) 0 1px, transparent 1px 5px),
+      #fdfdfb;
+    box-shadow: var(--ui-shadow);
+  }
+  .ui-belt-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3rem;
+    border-block: 1px solid var(--belt-edge);
+    background:
+      repeating-linear-gradient(180deg, transparent 0 6px, var(--belt-stitch) 6px 7px),
+      var(--belt);
+    box-shadow: 0 6px 14px -8px rgb(6 9 52 / 0.45);
+  }
+}
+
+/* Belt cloth colours, used by the hero, the path explorer and list markers. */
+[data-belt] { --belt-stitch: rgb(255 255 255 / 0.2); }
+[data-belt="white"] { --belt: #f7f6f0; --belt-edge: #b9b7a8; --belt-stitch: rgb(60 58 40 / 0.16); }
+[data-belt="yellow"] { --belt: #f3c02f; --belt-edge: #b98a0c; --belt-stitch: rgb(90 60 0 / 0.22); }
+[data-belt="blue"] { --belt: #2536c9; --belt-edge: #131d85; }
+[data-belt="brown"] { --belt: #7a4a2a; --belt-edge: #4a2a15; }
+[data-belt="red"] { --belt: #c8102e; --belt-edge: #7a0919; }
+[data-belt="black"] { --belt: #17171a; --belt-edge: #000; }
+
+/* Page arrival: one short cascade per navigation, never per refresh. */
+.ui-page > * > * { animation: ui-rise 320ms var(--ui-ease-out) both; }
+.ui-page > * > :nth-child(2) { animation-delay: 40ms; }
+.ui-page > * > :nth-child(3) { animation-delay: 75ms; }
+.ui-page > * > :nth-child(4) { animation-delay: 105ms; }
+.ui-page > * > :nth-child(n + 5) { animation-delay: 130ms; }
+
+/* The page plays its arrival when the sign-in cover parts, not underneath it. */
+[data-signing-in] .ui-page > * > * { animation: none; }
+
+/* ---- Sign-in cover: see components/portal/sign-in-takeover.ts ---- */
+.ui-takeover { position: fixed; inset: 0; z-index: 9999; overflow: hidden; color: #fff; user-select: none; }
+.ui-takeover-flood, .ui-takeover-band, .ui-takeover-half { position: absolute; inset: 0; }
+.ui-takeover-half { will-change: transform; }
+.ui-takeover-wave { position: absolute; border-radius: 999px; will-change: transform; }
+.ui-takeover-stage {
+  --mark: min(calc(var(--takeover-width) * 1.25), 92vh, 50rem);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.ui-takeover-mark { flex: none; width: var(--mark); aspect-ratio: 1; overflow: visible; }
+.ui-takeover-check, .ui-takeover-ring { transform-box: view-box; transform-origin: center; }
+.ui-takeover-ring { stroke: #fff; stroke-width: 5; opacity: 0; }
+.ui-takeover-ray { stroke: #fff; stroke-width: 7; stroke-dasharray: 1 2; opacity: 0; }
+.ui-takeover-belt { stroke: #fff; stroke-width: 44; stroke-dasharray: 1 2; }
+.ui-takeover-belt[data-part="shadow"] { stroke: #0b5a29; translate: 0 9px; }
+.ui-takeover-belt[data-part="stitch"] { stroke: #b9d5c3; stroke-width: 29; }
+.ui-takeover-belt[data-part="inner"] { stroke-width: 25; }
+.ui-takeover-words { max-width: min(calc(var(--takeover-width) - 3rem), 34rem); margin-top: calc(var(--mark) * -0.2); }
+.ui-takeover-words p:first-child {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.ui-takeover-words p:last-child { margin-top: 0.5rem; font-size: 1rem; }
+.ui-takeover-slash { position: absolute; top: 50%; left: 50%; height: 8px; border-radius: 999px; background: #f5c518; }
+
+@keyframes ui-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes ui-panel { from { opacity: 0; transform: translateY(6px); } }
+@keyframes ui-grow { from { transform: scaleX(0); } }
+@keyframes ui-ring { from { stroke-dashoffset: var(--ring-length); } }
+@keyframes ui-fade { from { opacity: 0; } }
+@keyframes ui-spin { to { transform: rotate(360deg); } }
+@keyframes ui-loader-in { from { width: 0; margin-right: -0.4rem; border-width: 0; opacity: 0; } }
+@keyframes ui-open { from { opacity: 0; transform: translateY(-8px) scale(0.985); } }
+@keyframes ui-swap { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ui-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes ui-shake {
+  15% { transform: translateX(-10px); }
+  35% { transform: translateX(8px); }
+  55% { transform: translateX(-6px); }
+  75% { transform: translateX(3px); }
+}
+@keyframes ui-login-pop { 45% { transform: scale(1.14); } }
+@keyframes ui-nudge { 25% { transform: translateX(-4px); } 60% { transform: translateX(3px); } }
+@keyframes ui-belt-pop {
+  0% { transform: scale(0.97) translateY(3px); }
+  55% { transform: scale(1.035) translateY(-2px); }
+  100% { transform: scale(1) translateY(0); }
+}
+@keyframes ui-stripe-in {
+  from { opacity: 0; transform: scaleY(0.15); }
+  to { opacity: 1; transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-page > * > *, .ui-panel, .ui-meter > span { animation-name: ui-fade; }
+  .ui-ring, .ui-belt-pop, .ui-stripe-in, .ui-hold[data-state="early"] { animation: none; }
+  .ui-login, .ui-login[data-stage] { transition: background-color 240ms ease; animation: none; }
+  .ui-login:active:not(:disabled) { transform: none; }
+  .ui-select-swap, .ui-swap-in, .ui-open { animation-name: ui-fade; }
+  .ui-btn .ui-plus, .ui-btn .ui-next, .ui-btn .ui-drop { transform: none; }
+  .ui-menu, .ui-menu[data-side="top"] { transform: none; }
+  .ui-menu-glide { transition: opacity 140ms ease; }
+  .ui-option-label, .ui-option[data-active] .ui-option-label, .ui-select-trigger:active:not(:disabled),
+  input[type="checkbox"]:not(.ui-switch):active:not(:disabled) { transform: none; }
+  .ui-select-chevron, .ui-btn, input[type="checkbox"]::before { transition-duration: 0ms, 160ms, 160ms, 160ms, 160ms; }
+  .ui-glide, .ui-tabs-copy, .ui-switch::before, .ui-belt-showcase { transition-duration: 0ms, 0ms, 0ms, 160ms; }
+  .ui-btn:active:not(:disabled), .ui-tile:active, .ui-nav-link:active { transform: none; }
+  .ui-switch:active:not(:disabled)::before { scale: 1; }
+  .ui-sheet, .ui-sheet::backdrop, .ui-celebration, .ui-celebration::backdrop { transition-duration: 1ms; }
+}
+
+@media print {
+  .ui-page > * > * { animation: none; }
+}

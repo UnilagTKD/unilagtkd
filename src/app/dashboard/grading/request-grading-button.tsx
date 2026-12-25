@@ -2,14 +2,18 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { GradingFees } from "@/components/dashboard/grading-fees";
-import type { GradingFeeEvent } from "@/lib/grading-fees";
+import { expectOk } from "@/lib/expect-ok";
+import { GRADING_APPLICATION_FEE, gradingFeeLabel, type GradingFeeEvent } from "@/lib/grading-fees";
 import { requestGrading } from "./actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: string; events: GradingFeeEvent[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [gradingId, setGradingId] = useState(events[0]?.id ?? "");
   const [note, setNote] = useState("");
+  const chosen = events.find((event) => event.id === gradingId);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,14 +22,13 @@ export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: s
     setSubmitting(true);
     setError(null);
     try {
-      await requestGrading(targetBeltId, note);
+      expectOk(await requestGrading(gradingId, targetBeltId, note));
       setOpen(false);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit the request.");
     } finally {
       setSubmitting(false);
-      setOpen(false);
     }
   }
 
@@ -34,7 +37,7 @@ export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: s
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-3 w-full sm:w-auto rounded-full bg-brand-red px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary mt-3 w-full sm:w-auto px-4 py-2.5 text-sm"
       >
         Request to Grade
       </button>
@@ -42,8 +45,24 @@ export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: s
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-3 space-y-2">
-      <GradingFees events={events} />
+    <form onSubmit={onSubmit} className="ui-open mt-3 space-y-2">
+      <label htmlFor={`grading-event-${targetBeltId}`} className="block text-sm font-medium">Which grading</label>
+      <Select
+        id={`grading-event-${targetBeltId}`}
+        value={gradingId}
+        onChange={(e) => setGradingId(e.target.value)}
+        className="ui-field w-full px-3 py-2 text-sm"
+      >
+        {events.map((event) => (
+          <option key={event.id} value={event.id}>{event.title} ({event.date})</option>
+        ))}
+      </Select>
+      {chosen && (
+        <p className="text-xs text-zinc-600">
+          Fee: {gradingFeeLabel(chosen.fee ?? GRADING_APPLICATION_FEE)}. It is added to your payments
+          once, and removed if you withdraw or are declined before paying.
+        </p>
+      )}
       <label htmlFor={`grading-note-${targetBeltId}`} className="block text-sm font-medium">Note for the coaches (optional)</label>
       <textarea
         id={`grading-note-${targetBeltId}`}
@@ -52,21 +71,21 @@ export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: s
         onChange={(e) => setNote(e.target.value)}
         placeholder="Optional note for the coaches"
         rows={2}
-        className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs focus:border-brand-red focus:outline-none"
+        className="ui-field w-full px-3 py-2 text-xs"
       />
-      {error && <p className="text-xs text-brand-red">{error}</p>}
+      {error && <p role="alert" className="text-xs text-brand-red">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2.5 text-sm"
         >
           {submitting ? "Sending..." : "Send Request"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-full border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2.5 text-sm"
         >
           Cancel
         </button>

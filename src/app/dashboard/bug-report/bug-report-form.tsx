@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Field, inputClass } from "@/components/form/fields";
 import { submitBugReport } from "./actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function BugReportForm() {
   const [submitted, setSubmitted] = useState(false);
@@ -41,7 +43,7 @@ export function BugReportForm() {
 
   if (submitted) {
     return (
-      <div className="rounded-xl border border-green-200 bg-green-50 p-5 text-sm text-green-900">
+      <div className="rounded-2xl border border-green-200 bg-green-50 p-5 text-sm text-green-900">
         Thanks for reporting this. The club team has received your report.
         <button
           type="button"
@@ -55,7 +57,7 @@ export function BugReportForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-black/10 bg-white p-5 sm:p-6">
+    <form onSubmit={onSubmit} className="ui-card space-y-4 p-5 sm:p-6">
       <Field label="Short summary">
         <input name="title" required minLength={5} maxLength={180} className={inputClass} />
       </Field>
@@ -69,11 +71,11 @@ export function BugReportForm() {
           />
         </Field>
         <Field label="Impact">
-          <select name="severity" defaultValue="medium" className={inputClass}>
+          <Select name="severity" defaultValue="medium" className={inputClass}>
             <option value="low">Low — minor inconvenience</option>
             <option value="medium">Medium — feature is partly affected</option>
             <option value="high">High — cannot use an important feature</option>
-          </select>
+          </Select>
         </Field>
       </div>
       <Field label="What happened?">
@@ -103,13 +105,13 @@ export function BugReportForm() {
         include passwords, payment-card details, or other sensitive information.
       </p>
       {error && <p role="alert" className="text-sm text-brand-red">{error}</p>}
-      <button
+      <Button
         type="submit"
-        disabled={submitting}
-        className="rounded-full bg-brand-red px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+        busy={submitting}
+        className="ui-btn-primary px-6 py-2.5 text-sm"
       >
         {submitting ? "Sending..." : "Submit bug report"}
-      </button>
+      </Button>
     </form>
   );
 }

@@ -1,5 +1,8 @@
 import { SessionTimer } from "@/components/dashboard/session-timer";
 import { DebtReminder } from "@/components/dashboard/debt-reminder";
+import { SignInArrival } from "@/components/portal/sign-in-arrival";
+import { BeltCelebration } from "@/components/portal/belt-celebration";
+import { pendingCelebration } from "@/lib/grading-data";
 import { siteHref } from "@/lib/domains";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -78,13 +81,14 @@ export default async function DashboardLayout({
   }
 
   const navLinks = [...NAV_BY_ROLE[session.user.role]];
-  const [[unread], account] = await Promise.all([
+  const [[unread], account, celebration] = await Promise.all([
     db.select({ value: count() }).from(notifications)
       .where(and(eq(notifications.userId, session.user.id), isNull(notifications.readAt))),
     getPortalAccount(session.user.id),
+    pendingCelebration(session.user.id),
   ]);
   const displayName = account?.username || account?.fullName || session.user.email;
-  navLinks.splice(1, 0, { href: "/dashboard/notifications", label: `Notifications${unread.value ? ` (${unread.value})` : ""}` });
+  navLinks.splice(1, 0, { href: "/dashboard/notifications", label: "Notifications", badge: unread.value });
   navLinks.splice(1, 0, { href: "/dashboard/attendance", label: "My attendance" });
   const position = session.user.role === "exco" || session.user.role === "admin"
     ? account?.position ?? null
@@ -108,39 +112,40 @@ export default async function DashboardLayout({
   }
 
   return (
-    <div className="flex min-h-screen bg-zinc-50">
-      <aside className="sticky top-0 hidden h-screen w-64 flex-none flex-col border-r border-white/15 bg-brand-blue lg:flex print:hidden">
+    <div className="flex min-h-screen bg-(--ui-page) print:bg-white">
+      <aside className="sticky top-0 hidden h-screen w-64 flex-none flex-col bg-brand-blue lg:flex print:hidden">
         <Link
           href={siteHref("/")}
-          className="flex h-16 flex-none items-center gap-2 border-b border-white/15 px-6 hover:bg-white/10"
+          className="flex h-16 flex-none items-center gap-2 px-6"
         >
           <ClubLogo size={32} />
           <span className="text-sm font-semibold text-white">UNILAG TKD</span>
         </Link>
         <DashboardNavLinks
           links={navLinks}
-          className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-4 text-sm font-medium"
+          className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3 py-4 text-sm font-medium"
         />
         <div className="flex-none border-t border-white/15 p-4">
-          <div className="mb-3 wrap-break-words text-xs text-blue-100">
-            Signed in as <span className="font-medium text-white">{session.user.email}</span>
-            <br />
-            Role: <span className="uppercase text-blue-100">{session.user.role}</span>
+          <div className="mb-3 px-1 text-xs text-blue-100">
+            <span className="block truncate font-medium text-white" title={session.user.email ?? undefined}>{session.user.email}</span>
+            <span className="capitalize">{session.user.role}</span>
           </div>
+          <div className="grid grid-cols-2 gap-2 text-sm font-medium">
           <Link
             href={siteHref("/")}
-            className="mb-2 block rounded-lg border border-white/30 px-3 py-2 text-center text-sm font-medium text-white hover:bg-white/15"
+            className="ui-nav-link justify-center border border-white/30"
           >
-            &larr; Back to site
+            Site
           </Link>
           <form action={signOutAction}>
             <button
               type="submit"
-              className="w-full rounded-lg border border-white/30 px-3 py-2 text-sm font-medium text-white hover:bg-white/15"
+              className="ui-nav-link w-full justify-center border border-white/30"
             >
               Sign out
             </button>
           </form>
+          </div>
         </div>
       </aside>
 
@@ -151,13 +156,17 @@ export default async function DashboardLayout({
           role={session.user.role}
           signOutAction={signOutAction}
         />
-        <main id="main-content" className="min-w-0 wrap-break-words p-4 sm:p-6 lg:p-8">
-          <p className="mb-4 text-lg font-semibold text-brand-black print:hidden">
-            {displayName ? `Welcome, ${displayName}` : "Welcome"}
-          </p>
-          <SessionTimer signOutAction={signOutAction} />
+        <main id="main-content" className="min-w-0 wrap-break-words p-4 pb-28 sm:p-6 sm:pb-28 lg:px-10 lg:py-6 print:p-0">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <p className="text-sm text-zinc-600">
+              {displayName ? <>Welcome, <span className="font-semibold text-brand-black">{displayName}</span></> : "Welcome"}
+            </p>
+            <SessionTimer signOutAction={signOutAction} />
+          </div>
           {children}
         </main>
+        <SignInArrival />
+        <BeltCelebration promotion={celebration} />
         <DebtReminder />
       </div>
     </div>

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Field, inputClass } from "@/components/form/fields";
 import { submitLeaveRequest } from "../actions";
 import { LEAVE_REASONS, LEAVE_REASON_LABELS, type LeaveReason } from "@/lib/exco";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function LeaveRequestForm() {
   const router = useRouter();
@@ -39,9 +41,9 @@ export function LeaveRequestForm() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
       >
-        + Request Leave
+        <span aria-hidden className="ui-plus">+</span> Request Leave
       </button>
     );
   }
@@ -49,10 +51,10 @@ export function LeaveRequestForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="grid gap-4 rounded-lg border border-black/10 p-4 sm:grid-cols-2"
+      className="ui-open grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2"
     >
       <Field label="Reason">
-        <select name="reasonCategory" required defaultValue="" className={inputClass}>
+        <Select name="reasonCategory" required defaultValue="" className={inputClass}>
           <option value="" disabled>
             Select
           </option>
@@ -61,7 +63,7 @@ export function LeaveRequestForm() {
               {LEAVE_REASON_LABELS[reason]}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field label="Details">
         <input
@@ -82,17 +84,17 @@ export function LeaveRequestForm() {
       {error && <p className="text-xs text-brand-red sm:col-span-2">{error}</p>}
 
       <div className="flex gap-3 sm:col-span-2">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Sending..." : "Send Request"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>

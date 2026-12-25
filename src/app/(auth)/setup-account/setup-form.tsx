@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Field } from "@/components/form/fields";
 import { PasswordInput } from "@/components/form/password-input";
 import { completeAccountSetup } from "./actions";
+import { Button } from "@/components/portal/button";
 
 export function SetupForm({ token }: { token: string }) {
   const router = useRouter();
@@ -65,13 +66,13 @@ export function SetupForm({ token }: { token: string }) {
 
       {error && <p className="text-sm text-brand-red">{error}</p>}
 
-      <button
+      <Button
         type="submit"
-        disabled={loading}
-        className="w-full rounded-full bg-brand-red px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+        busy={loading}
+        className="w-full bg-brand-red px-6 py-2.5 text-sm text-white hover:bg-brand-red-dark"
       >
         {loading ? "Activating..." : "Activate Account"}
-      </button>
+      </Button>
     </form>
   );
 }

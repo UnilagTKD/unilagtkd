@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getReceiptDraft, issueReceipt, declinePaymentClaim } from "../actions";
+import { Button, HoldButton } from "@/components/portal/button";
 
 type Draft = Awaited<ReturnType<typeof getReceiptDraft>>;
 
@@ -63,44 +64,44 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
   if (!draft) {
     return (
       <span className="flex flex-wrap items-center gap-2">
-        <button
+        <Button
           type="button"
-          disabled={busy}
+          busy={busy}
           onClick={open}
-          className="rounded-full bg-brand-red px-3 py-0.5 text-xs font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+          className="ui-btn-primary px-3 py-0.5 text-xs"
         >
           {busy ? "Opening..." : "Review payment"}
-        </button>
+        </Button>
         {error && <span className="text-xs text-brand-red">{error}</span>}
       </span>
     );
   }
 
   return (
-    <div className="w-full rounded-lg border border-black/10 bg-zinc-50 p-3 text-left">
+    <div className="w-full rounded-xl border border-(--ui-line) bg-zinc-50 p-3 text-left">
       <div className="text-xs font-semibold text-brand-black">
         Confirm payment received
       </div>
       <dl className="mt-2 grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
         <div>
-          <dt className="text-zinc-400">Member</dt>
+          <dt className="text-zinc-500">Member</dt>
           <dd>{draft.memberName ?? draft.memberEmail}</dd>
         </div>
         <div>
-          <dt className="text-zinc-400">Charge</dt>
+          <dt className="text-zinc-500">Charge</dt>
           <dd>
             {draft.periodLabel} &mdash; &#8358;{Number(draft.amount).toLocaleString()}
           </dd>
         </div>
         <div>
-          <dt className="text-zinc-400">Member reference</dt>
-          <dd className={draft.paymentReference ? "" : "text-zinc-400"}>
+          <dt className="text-zinc-500">Member reference</dt>
+          <dd className={draft.paymentReference ? "" : "text-zinc-500"}>
             {draft.paymentReference || "None supplied"}
           </dd>
         </div>
         <div>
-          <dt className="text-zinc-400">Claimed</dt>
-          <dd className={draft.paymentClaimedAt ? "" : "text-zinc-400"}>
+          <dt className="text-zinc-500">Claimed</dt>
+          <dd className={draft.paymentClaimedAt ? "" : "text-zinc-500"}>
             {draft.paymentClaimedAt
               ? new Date(draft.paymentClaimedAt).toLocaleString()
               : "Not claimed by the member"}
@@ -120,7 +121,7 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
         <input
           value={receiptNo}
           onChange={(e) => setReceiptNo(e.target.value)}
-          className="mt-1 w-full rounded border border-zinc-300 px-2 py-1 text-xs"
+          className="ui-field mt-1 w-full px-2 py-1 text-xs"
         />
       </label>
       <p className="mt-1 text-[10px] text-zinc-500">
@@ -141,31 +142,32 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
       {error && <p className="mt-2 text-xs text-brand-red">{error}</p>}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={busy || !receiptNo.trim() || !draft.hasSignature}
-          onClick={confirm}
-          className="rounded-full bg-brand-red px-3 py-1 text-xs font-semibold text-white disabled:opacity-60"
+        <HoldButton
+          busy={busy}
+          busyLabel="Issuing..."
+          disabled={!receiptNo.trim() || !draft.hasSignature}
+          onConfirm={confirm}
+          className="ui-btn-primary px-3 py-1 text-xs"
         >
-          {busy ? "Issuing..." : draft.paid ? "Issue receipt" : "Confirm & issue"}
-        </button>
+          {draft.paid ? "Hold to issue receipt" : "Hold to confirm and issue"}
+        </HoldButton>
         <button
           type="button"
           onClick={() => {
             setDraft(null);
             setError(null);
           }}
-          className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-3 py-1 text-xs"
         >
           Cancel
         </button>
       </div>
       {draft.paymentClaimed && !draft.paid && <div className="mt-4 space-y-2 border-t border-zinc-200 pt-3">
         <label className="block text-sm font-medium">Reason for declining
-          <textarea aria-label="Reason for declining" value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} maxLength={1000} rows={2} className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2" />
+          <textarea aria-label="Reason for declining" value={declineReason} onChange={(event) => setDeclineReason(event.target.value)} maxLength={1000} rows={2} className="ui-field mt-1 w-full px-3 py-2" />
         </label>
         <p className="text-xs text-zinc-500">The charge will remain unpaid. The member can correct and resubmit their claim.</p>
-        <button type="button" disabled={busy || declineReason.trim().length < 3} onClick={decline} className="rounded-full border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 disabled:opacity-60">Decline claim</button>
+        <button type="button" disabled={busy || declineReason.trim().length < 3} onClick={decline} className="ui-btn border-red-300 bg-white text-red-700 px-4 py-2 text-sm">Decline claim</button>
       </div>}
     </div>
   );

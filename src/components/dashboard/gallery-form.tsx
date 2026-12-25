@@ -6,6 +6,8 @@ import { Field, inputClass } from "@/components/form/fields";
 import { PhotoUpload } from "@/components/form/photo-upload";
 import type { galleryItems } from "@/db/schema";
 import { createGalleryItem, updateGalleryItem } from "@/app/dashboard/actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function GalleryForm({ initial }: { initial?: typeof galleryItems.$inferSelect }) {
   const router = useRouter();
@@ -46,15 +48,15 @@ export function GalleryForm({ initial }: { initial?: typeof galleryItems.$inferS
       <button
         type="button"
         onClick={() => { setImageUrl(initial?.imageUrl ?? ""); setError(null); setOpen(true); }}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className={`ui-btn px-4 py-2 text-sm ${initial ? "ui-btn-quiet" : "ui-btn-primary"}`}
       >
-        {initial ? "Edit" : "+ Add Photo"}
+        {initial ? "Edit" : <><span aria-hidden className="ui-plus">+</span> Add Photo</>}
       </button>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-lg border border-black/10 p-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="ui-open grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2">
       <Field label="Photo" className="sm:col-span-2">
         <PhotoUpload
           value={imageUrl}
@@ -73,21 +75,21 @@ export function GalleryForm({ initial }: { initial?: typeof galleryItems.$inferS
         <input defaultValue={initial?.caption ?? ""} name="caption" className={inputClass} />
       </Field>
       <Field label="Category">
-        <select name="category" className={inputClass} defaultValue={initial?.category ?? "training"}>
+        <Select name="category" className={inputClass} defaultValue={initial?.category ?? "training"}>
           <option value="training">Training</option>
           <option value="demo">Demonstration</option>
           <option value="tournament">Tournament</option>
-        </select>
+        </Select>
       </Field>
       {error && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex gap-3 sm:col-span-2">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : "Save"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => {
@@ -95,7 +97,7 @@ export function GalleryForm({ initial }: { initial?: typeof galleryItems.$inferS
             setImageUrl("");
             setImageError(null);
           }}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>

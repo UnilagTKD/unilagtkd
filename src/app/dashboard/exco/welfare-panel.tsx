@@ -36,25 +36,25 @@ export function WelfarePanel({ rows }: { rows: WelfareRow[] }) {
   );
 
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
-      <h2 className="font-semibold text-brand-black">Medical Readiness</h2>
+    <div className="ui-card p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-brand-black">Medical Readiness</h2>
       <p className="mt-1 text-xs text-zinc-500">
         Confidential. Held by the Welfare Officer for first-aid and travel
         preparation - do not share outside the welfare portfolio.
       </p>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-lg border border-black/10 p-4">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">
+        <div className="rounded-xl border border-(--ui-line) p-4">
+          <div className="text-sm text-zinc-600">
             Members with medical flags
           </div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">{flagged.length}</div>
+          <div className="ui-stat-value mt-1">{flagged.length}</div>
         </div>
-        <div className="rounded-lg border border-black/10 p-4">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">
+        <div className="rounded-xl border border-(--ui-line) p-4">
+          <div className="text-sm text-zinc-600">
             Missing emergency contact
           </div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">
+          <div className="ui-stat-value mt-1">
             {missingEmergencyContact.length}
           </div>
         </div>
@@ -62,7 +62,7 @@ export function WelfarePanel({ rows }: { rows: WelfareRow[] }) {
 
       <div className="mt-6 overflow-x-auto">
         <table className="w-full min-w-[680px] text-left text-sm">
-          <thead className="text-xs uppercase tracking-wide text-zinc-500">
+          <thead className="text-sm text-zinc-600">
             <tr>
               <th className="py-2">Member</th>
               <th className="py-2">Blood / Genotype</th>
@@ -70,7 +70,7 @@ export function WelfarePanel({ rows }: { rows: WelfareRow[] }) {
               <th className="py-2">Emergency Contact</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-black/5">
+          <tbody className="divide-y divide-(--ui-line)">
             {ordered.map((row) => {
               const flags = medicalFlags(row);
               return (
@@ -84,7 +84,7 @@ export function WelfarePanel({ rows }: { rows: WelfareRow[] }) {
                   </td>
                   <td className="py-2">
                     {flags.length === 0 ? (
-                      <span className="text-xs text-zinc-400">Clear</span>
+                      <span className="text-xs text-zinc-500">Clear</span>
                     ) : (
                       <ul className="space-y-0.5 text-xs text-brand-red">
                         {flags.map((flag) => (

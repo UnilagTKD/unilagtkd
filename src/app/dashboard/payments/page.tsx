@@ -38,27 +38,27 @@ export default async function PaymentsPage() {
   return (
     <div className="max-w-2xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-brand-black">Payments</h1>
+        <h1 className="ui-title">Payments</h1>
         <p className="text-sm text-zinc-500">Your dues history and how to pay</p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-black/10 border-t-4 border-t-brand-red bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">Outstanding</div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">
+        <div className="ui-card p-5">
+          <div className="text-sm text-zinc-600">Outstanding</div>
+          <div className="ui-stat-value mt-1">
             {naira.format(totalOutstanding)}
           </div>
           {pendingClaim && (
             <div className="mt-1 text-xs text-yellow-700">Includes a claim awaiting confirmation</div>
           )}
         </div>
-        <div className="rounded-xl border border-black/10 border-t-4 border-t-brand-blue bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">Paid to Date</div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">{naira.format(totalPaid)}</div>
+        <div className="ui-card p-5">
+          <div className="text-sm text-zinc-600">Paid to Date</div>
+          <div className="ui-stat-value mt-1">{naira.format(totalPaid)}</div>
         </div>
-        <div className="rounded-xl border border-black/10 border-t-4 border-t-zinc-300 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">Total Charged</div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">{naira.format(totalCharged)}</div>
+        <div className="ui-card p-5">
+          <div className="text-sm text-zinc-600">Total Charged</div>
+          <div className="ui-stat-value mt-1">{naira.format(totalCharged)}</div>
         </div>
       </div>
 
@@ -68,12 +68,12 @@ export default async function PaymentsPage() {
         </p>
       )}
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
-        <h2 className="font-semibold text-brand-black">Dues History</h2>
+      <div className="ui-card p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Dues History</h2>
         {duesRows.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">No dues on record.</p>
         ) : (
-          <ul className="mt-4 divide-y divide-black/5 text-sm">
+          <ul className="mt-4 divide-y divide-(--ui-line) text-sm">
             {duesRows.map((d) => (
               <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <div>
@@ -82,13 +82,13 @@ export default async function PaymentsPage() {
                   </div>
                   {!d.paid && !d.paymentClaimed && d.paymentDeclineReason && <div className="mt-1 text-sm text-red-700">Claim declined: {d.paymentDeclineReason}. You can submit a corrected claim.</div>}
                   {d.paid && d.paidAt && (
-                    <div className="text-xs text-zinc-400">
+                    <div className="text-xs text-zinc-500">
                       Paid {new Date(d.paidAt).toLocaleDateString()}
                       {d.receiptNo && ` · Receipt ${d.receiptNo}`}
                     </div>
                   )}
                   {!d.paid && d.paymentClaimed && d.paymentReference && (
-                    <div className="text-xs text-zinc-400">Ref: {d.paymentReference}</div>
+                    <div className="text-xs text-zinc-500">Ref: {d.paymentReference}</div>
                   )}
                   {!d.paid && d.paymentClaimed && d.paymentReceiptData && (
                     <Link
@@ -130,8 +130,8 @@ export default async function PaymentsPage() {
         )}
       </div>
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
-        <h2 className="font-semibold text-brand-black">How to Pay</h2>
+      <div className="ui-card p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">How to Pay</h2>
         <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
           <div>
             Bank: <span className="font-medium text-zinc-800">{BANK_DETAILS.bankName}</span>

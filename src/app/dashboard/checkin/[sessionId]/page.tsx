@@ -39,7 +39,7 @@ export default async function SessionCheckInPage({
   return (
     <div className="mx-auto max-w-md space-y-6 py-8">
       <div className="text-center">
-        <h1 className="text-2xl font-bold text-brand-black">{trainingSession.title}</h1>
+        <h1 className="ui-title">{trainingSession.title}</h1>
         <p className="mt-1 text-sm text-zinc-500">
           {trainingSession.date}
           {trainingSession.startTime && ` · ${trainingSession.startTime}–${trainingSession.endTime}`}

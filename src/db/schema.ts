@@ -17,6 +17,8 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+import type { ReportSheet } from "@/lib/report-card";
+import type { Decision } from "@/lib/grading";
 
 export const roleEnum = pgEnum("role", ["student", "coach", "exco", "alumni", "admin"]);
 export const userStatusEnum = pgEnum("user_status", ["active", "inactive"]);
@@ -85,12 +87,13 @@ export const gradingStatusEnum = pgEnum("grading_status", [
   "published",
   "cancelled",
 ]);
-// The coach records a manual result; "pending" is unresolved, while "absent"
-// and "withdrawn" carry no marks.
+// "trial_pass" is a pass the coach or admin gave although the marks fell short.
+// "pending" is unresolved; "absent" and "withdrawn" carry no marks.
 export const gradingOutcomeEnum = pgEnum("grading_outcome", [
   "pending",
   "distinction",
   "pass",
+  "trial_pass",
   "fail",
   "absent",
   "withdrawn",
@@ -383,6 +386,11 @@ export const gradingEvents = pgTable("grading_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   publishedBy: uuid("published_by").references(() => users.id),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+
+  // Set when marking is finished and sent for approval. Someone other than
+  // `submittedBy` has to publish. Marks are locked while it is set.
+  submittedBy: uuid("submitted_by").references(() => users.id),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
 }, () => [serverOnlyPolicy()]).enableRLS();
 
 export const gradingExaminerInvites = pgTable(
@@ -400,6 +408,10 @@ export const gradingExaminerInvites = pgTable(
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    // Set when an examiner is taken off the panel. Their marks are kept but no
+    // longer count. Links are also revoked on publishing, without this.
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedReason: text("removed_reason"),
   },
   (t) => [index("grading_examiner_invites_grading_id_idx").on(t.gradingId), serverOnlyPolicy()]
 ).enableRLS();
@@ -431,7 +443,7 @@ export const gradingCandidates = pgTable(
     // who did not pass - there is no grade to record.
     awardedRank: varchar("awarded_rank", { length: 30 }),
 
-    // Panel marks, 0-10 each. Criteria are suggestions, not scoring rules.
+    // The club panel's marks, 0-10 each.
     scoreHandTechniques: integer("score_hand_techniques"),
     scoreKicks: integer("score_kicks"),
     scoreStances: integer("score_stances"),
@@ -448,14 +460,33 @@ export const gradingCandidates = pgTable(
     scoreLeadership: integer("score_leadership"),
     scoreAttitude: integer("score_attitude"),
     scoreAttendance: integer("score_attendance"),
-    // Legacy total field retained for existing records. New results leave it null.
+    // Overall percentage from `computeResult`; null until every mark is in.
     totalScore: numeric("total_score", { precision: 5, scale: 2 }),
     outcome: gradingOutcomeEnum("outcome").notNull().default("pending"),
     examinerNotes: text("examiner_notes"),
 
-    // Optional context for a coach's decision when eligibility guidance raises
-    // a warning. A warning does not prevent entry.
+    // Why a member who did not meet the entry requirements was let in.
     eligibilityOverrideReason: text("eligibility_override_reason"),
+
+    // Ids of technical criteria this candidate was not tested on.
+    notExamined: jsonb("not_examined").$type<string[]>().notNull().default([]),
+    // The coach's or admin's own decision, which wins over the marks. Null goes
+    // by the marks. When the two differ, `examinerNotes` says why.
+    decision: varchar("decision", { length: 10 }).$type<Decision>(),
+    // Why results may go ahead while this candidate's grading fee is unpaid.
+    feeNote: text("fee_note"),
+    // The report card, frozen when the grading is published.
+    resultSheet: jsonb("result_sheet").$type<ReportSheet>(),
+    // What the member's profile said before this promotion, so a published
+    // grading can be reopened and corrected.
+    previousBeltGrade: varchar("previous_belt_grade", { length: 50 }),
+    previousRankAttainedAt: date("previous_rank_attained_at"),
+    promotionAppliedAt: timestamp("promotion_applied_at", { withTimezone: true }),
+    // The rank the member has already been congratulated on, so the belt
+    // animation plays once.
+    celebratedRank: varchar("celebrated_rank", { length: 30 }),
+    // Dan ranks only take effect once Kukkiwon/NTF has certified them.
+    externalCertificateNo: varchar("external_certificate_no", { length: 100 }),
 
     examinedBy: uuid("examined_by").references(() => users.id),
     examinedAt: timestamp("examined_at", { withTimezone: true }),
@@ -480,13 +511,40 @@ export const gradingExaminerMarks = pgTable(
     scoreKyukpa: integer("score_kyukpa"),
     scoreHoshinsul: integer("score_hoshinsul"),
     scoreTheory: integer("score_theory"),
+    scoreHandTechniques: integer("score_hand_techniques"),
+    scoreKicks: integer("score_kicks"),
+    scoreStances: integer("score_stances"),
+    scoreCombinations: integer("score_combinations"),
     notes: text("notes"),
     submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    // Submitted marks are final unless a coach reopens them.
+    locked: boolean("locked").notNull().default(true),
   },
   (t) => [
     unique("grading_examiner_marks_invite_candidate_unique").on(t.inviteId, t.candidateId),
     index("grading_examiner_marks_candidate_id_idx").on(t.candidateId), serverOnlyPolicy(),
   ]
+).enableRLS();
+
+// Who changed what on a grading, and when. Rows are only ever added.
+export const gradingHistory = pgTable(
+  "grading_history",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    gradingId: uuid("grading_id")
+      .notNull()
+      .references(() => gradingEvents.id, { onDelete: "cascade" }),
+    candidateId: uuid("candidate_id"),
+    // Null for external examiners, who have no account.
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    actorName: varchar("actor_name", { length: 255 }).notNull(),
+    action: varchar("action", { length: 60 }).notNull(),
+    summary: text("summary").notNull(),
+    // Marks before and after, for changes to marks.
+    details: jsonb("details").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("grading_history_grading_id_idx").on(t.gradingId, t.createdAt), serverOnlyPolicy()]
 ).enableRLS();
 
 // A student's self-nomination for grading, made while a grading window is
@@ -499,6 +557,8 @@ export const gradingRequests = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // The grading they want to sit. Null on requests made before this was asked.
+    gradingId: uuid("grading_id").references(() => gradingEvents.id, { onDelete: "set null" }),
     // The belt the student is asking to grade to ("yellow", "blue", ...).
     targetBeltId: varchar("target_belt_id", { length: 20 }).notNull(),
     note: text("note"),
