@@ -13,6 +13,7 @@ import {
   gradingWindows,
 } from "@/db/schema";
 import {
+  awardChoices,
   buildPromotion,
   beltById,
   canPromoteTo,
@@ -237,9 +238,9 @@ export async function loadGradingPanel(gradingId: string, client: GradingClient 
         problems.push(`${c.name}: marks missing for ${c.result.missing.join(", ")}.`);
       } else if (
         isPromoting(c.outcome) &&
-        !c.promotion.awardable.some((rank) => rank.id === c.awardedRank)
+        !awardChoices(c.promotion.from).some((rank) => rank.id === c.awardedRank)
       ) {
-        problems.push(`${c.name}: choose the grade to award.`);
+        problems.push(`${c.name}: choose the geup to award.`);
       }
       if (decisionDiffers(c.result.band, c.decision) && !c.examinerNotes) {
         problems.push(`${c.name}: the decision goes against the marks, so say why in the remarks.`);
