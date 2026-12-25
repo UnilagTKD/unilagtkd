@@ -17,6 +17,8 @@ import {
   index,
 } from "drizzle-orm/pg-core";
 import { relations, sql } from "drizzle-orm";
+import type { ReportSheet } from "@/lib/report-card";
+import type { Decision } from "@/lib/grading";
 
 export const roleEnum = pgEnum("role", ["student", "coach", "exco", "alumni", "admin"]);
 export const userStatusEnum = pgEnum("user_status", ["active", "inactive"]);
@@ -441,7 +443,7 @@ export const gradingCandidates = pgTable(
     // who did not pass - there is no grade to record.
     awardedRank: varchar("awarded_rank", { length: 30 }),
 
-    // Panel marks, 0-10 each. Criteria are suggestions, not scoring rules.
+    // The club panel's marks, 0-10 each.
     scoreHandTechniques: integer("score_hand_techniques"),
     scoreKicks: integer("score_kicks"),
     scoreStances: integer("score_stances"),
@@ -458,14 +460,33 @@ export const gradingCandidates = pgTable(
     scoreLeadership: integer("score_leadership"),
     scoreAttitude: integer("score_attitude"),
     scoreAttendance: integer("score_attendance"),
-    // Legacy total field retained for existing records. New results leave it null.
+    // Overall percentage from `computeResult`; null until every mark is in.
     totalScore: numeric("total_score", { precision: 5, scale: 2 }),
     outcome: gradingOutcomeEnum("outcome").notNull().default("pending"),
     examinerNotes: text("examiner_notes"),
 
-    // Optional context for a coach's decision when eligibility guidance raises
-    // a warning. A warning does not prevent entry.
+    // Why a member who did not meet the entry requirements was let in.
     eligibilityOverrideReason: text("eligibility_override_reason"),
+
+    // Ids of technical criteria this candidate was not tested on.
+    notExamined: jsonb("not_examined").$type<string[]>().notNull().default([]),
+    // The coach's or admin's own decision, which wins over the marks. Null goes
+    // by the marks. When the two differ, `examinerNotes` says why.
+    decision: varchar("decision", { length: 10 }).$type<Decision>(),
+    // Why results may go ahead while this candidate's grading fee is unpaid.
+    feeNote: text("fee_note"),
+    // The report card, frozen when the grading is published.
+    resultSheet: jsonb("result_sheet").$type<ReportSheet>(),
+    // What the member's profile said before this promotion, so a published
+    // grading can be reopened and corrected.
+    previousBeltGrade: varchar("previous_belt_grade", { length: 50 }),
+    previousRankAttainedAt: date("previous_rank_attained_at"),
+    promotionAppliedAt: timestamp("promotion_applied_at", { withTimezone: true }),
+    // The rank the member has already been congratulated on, so the belt
+    // animation plays once.
+    celebratedRank: varchar("celebrated_rank", { length: 30 }),
+    // Dan ranks only take effect once Kukkiwon/NTF has certified them.
+    externalCertificateNo: varchar("external_certificate_no", { length: 100 }),
 
     examinedBy: uuid("examined_by").references(() => users.id),
     examinedAt: timestamp("examined_at", { withTimezone: true }),
