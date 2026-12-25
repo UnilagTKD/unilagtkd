@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   RANKS,
   beltOf,
@@ -10,6 +10,7 @@ import {
   seniorityOf,
   type Rank,
 } from "@/lib/grading";
+import { useTakenOver } from "./sign-in-arrival";
 import { celebrationShown } from "@/app/dashboard/grading/actions";
 
 export type PromotionCelebration = {
@@ -30,15 +31,26 @@ function rankSequence(from: Rank, to: Rank): Rank[] {
 /** One-time pop-out modal celebrating a newly published belt promotion.
  * Displays the previous belt, advances sequentially to the awarded belt
  * (including junior/senior white stripe or Dan bars), and marks the promotion
- * seen immediately so it never replays on subsequent visits. */
+ * seen when the member closes it, so it never replays on later visits. */
 export function BeltCelebration({ promotion }: { promotion: PromotionCelebration | null }) {
+  const pathname = usePathname();
+  const takenOver = useTakenOver();
+  // Marking it seen refreshes the layout, which then has nothing to celebrate.
+  // Keep the promotion so the dialog stays until the member closes it.
+  const [held, setHeld] = useState(promotion);
+  if (promotion && promotion.id !== held?.id) setHeld(promotion);
+  // "/dashboard" only forwards to the member's own page, so wait for that one,
+  // and let the sign-in animation finish first.
+  if (pathname === "/dashboard" || takenOver) return null;
+  return held && <CelebrationDialog key={held.id} promotion={held} />;
+}
+
+function CelebrationDialog({ promotion }: { promotion: PromotionCelebration }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const markedRef = useRef<string | null>(null);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
 
   const steps = useMemo(() => {
-    if (!promotion) return [];
     const from = rankById(promotion.fromRankId);
     const to = rankById(promotion.toRankId);
     if (!to) return [];
@@ -50,16 +62,11 @@ export function BeltCelebration({ promotion }: { promotion: PromotionCelebration
   const settled = stepIndex >= steps.length - 1;
 
   useEffect(() => {
-    if (!promotion || dismissedId === promotion.id || steps.length === 0) return;
+    if (dismissedId === promotion.id || steps.length === 0) return;
 
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) {
       dialog.showModal();
-    }
-
-    if (markedRef.current !== promotion.id) {
-      markedRef.current = promotion.id;
-      void celebrationShown(promotion.id);
     }
 
     if (steps.length <= 1) return;
@@ -87,7 +94,7 @@ export function BeltCelebration({ promotion }: { promotion: PromotionCelebration
     };
   }, [promotion, dismissedId, steps]);
 
-  if (!promotion || dismissedId === promotion.id || steps.length === 0) return null;
+  if (dismissedId === promotion.id || steps.length === 0) return null;
 
   const from = rankById(promotion.fromRankId);
   const to = steps[steps.length - 1];
@@ -98,7 +105,8 @@ export function BeltCelebration({ promotion }: { promotion: PromotionCelebration
 
   function dismiss() {
     dialogRef.current?.close();
-    setDismissedId(promotion!.id);
+    void celebrationShown(promotion.id);
+    setDismissedId(promotion.id);
   }
 
   function viewReportCard() {
