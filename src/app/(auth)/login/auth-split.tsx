@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { LoginForm } from "./login-form";
 import { ClubLogo } from "@/components/club-logo";
+import { Button } from "@/components/portal/button";
 
 const SIGNUP_BENEFITS = [
   { icon: "belt", text: "Track your training attendance and belt progress" },
@@ -65,6 +66,7 @@ export function AuthSplit() {
     <div className="auth-card relative grid flex-1 overflow-hidden md:grid-cols-2">
       {/* Left: login form, fades out mid-transition */}
       <div
+        data-login-side
         className={`flex flex-col justify-center px-4 py-16 transition-opacity duration-500 sm:px-6 md:px-12 ${
           transitioning ? "opacity-0" : "opacity-100"
         }`}
@@ -142,15 +144,15 @@ export function AuthSplit() {
                 </li>
               ))}
             </ul>
-            <button
+            <Button
               type="button"
               onClick={goToSignup}
               disabled={transitioning}
-              className="mt-9 inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-semibold text-brand-blue-dark shadow-lg shadow-black/10 transition-all hover:-translate-y-0.5 hover:bg-zinc-100 hover:shadow-xl disabled:opacity-70 disabled:hover:translate-y-0"
+              className="mt-9 inline-flex items-center gap-2 bg-white px-6 py-2.5 text-sm text-brand-blue-dark shadow-lg shadow-black/10 hover:bg-zinc-100 hover:shadow-xl"
             >
               Join the Club
-              <span aria-hidden="true">&rarr;</span>
-            </button>
+              <span aria-hidden="true" className="ui-next">&rarr;</span>
+            </Button>
           </div>
         </div>
       </div>
