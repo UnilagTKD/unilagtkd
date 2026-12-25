@@ -70,4 +70,18 @@
     .ui-btn-outline:hover:not(:disabled) { background: var(--brand-red); color: #fff; }
     .ui-tile:hover { border-color: #aab1e4; }
   }
+
+  /* ---- Fields ---- */
+  .ui-field {
+    border: 1px solid #c9cce0;
+    border-radius: 0.75rem;
+    background-color: #fff;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+  .ui-field:focus {
+    border-color: var(--brand-blue);
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(22 32 158 / 0.14);
+  }
+  .ui-field:disabled { background-color: #f3f4fa; color: #6b6e85; }
 }
