@@ -4,31 +4,28 @@ import { notFound } from "next/navigation";
 import { requireRole } from "@/lib/session";
 import { MEMBER_ROLES } from "@/lib/roles";
 import { db } from "@/db";
-import {
-  users,
-  memberProfiles,
-  dues,
-  gradingEvents,
-  gradingCandidates,
-  gradingExaminerInvites,
-  gradingExaminerMarks,
-} from "@/db/schema";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { users, memberProfiles, dues, gradingHistory } from "@/db/schema";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
   gradingOptions,
-  beltById,
+  gradingStage,
+  isPromoting,
   rankById,
   rankLabel,
+  rankLabelWithStripe,
   resolveRank,
-  buildPromotion,
+  suggestedAttendanceMark,
+  targetLabel,
   GRADING_STATUS_LABELS,
   GRADING_STATUS_STYLES,
 } from "@/lib/grading";
-import { getGradingWindow } from "@/lib/grading-data";
+import { getGradingWindow, loadGradingPanel, NOT_A_GRADING_FEE } from "@/lib/grading-data";
 import { attendanceStatsByUser } from "@/lib/attendance-data";
+import { describeAttendance } from "@/lib/attendance";
+import { behaviouralScores, technicalScores } from "@/lib/report-card";
 import { AddCandidateForm } from "./add-candidate-form";
-import { CandidateScoring } from "./candidate-scoring";
-import { PublishGradingButton } from "./publish-grading-button";
+import { CandidateScoring, type PanelCandidate } from "./candidate-scoring";
+import { ResultsControl } from "./results-control";
 import { GradingFeeControl } from "./grading-fee-control";
 import { ExternalExaminerInviteForm } from "./external-examiner-invite-form";
 import { ExaminerRoster } from "./examiner-roster";
@@ -38,141 +35,70 @@ export default async function GradingPanelPage({
 }: {
   params: Promise<{ gradingId: string }>;
 }) {
-  await requireRole(["coach", "admin"]);
+  const viewer = await requireRole(["coach", "admin"]);
   const { gradingId: slug } = await params;
   const gradingId = recordIdFromSlug(slug);
   if (!gradingId) notFound();
 
-  const [grading] = await db
-    .select()
-    .from(gradingEvents)
-    .where(eq(gradingEvents.id, gradingId))
-    .limit(1);
+  const panel = await loadGradingPanel(gradingId);
+  if (!panel) notFound();
+  const { grading, examiners, charges } = panel;
+  const stage = gradingStage(grading.status, grading.submittedAt);
+  const readOnly = stage !== "scheduled" && stage !== "in_progress";
 
-  if (!grading) notFound();
-  const readOnly = grading.status === "published" || grading.status === "cancelled";
-
-  const [
-    { state: windowState },
-    entered,
-    roster,
-    duesRows,
-    attendanceByUser,
-    externalMarkRows,
-    feeCharges,
-  ] =
+  const [{ state: windowState }, roster, duesRows, attendanceByUser, history, [submitter]] =
     await Promise.all([
-    getGradingWindow(),
-    db
-      .select({
-        id: gradingCandidates.id,
-        userId: gradingCandidates.userId,
-        fromRank: gradingCandidates.fromRank,
-        toBelt: gradingCandidates.toBelt,
-        awardedRank: gradingCandidates.awardedRank,
-        scoreBasics: gradingCandidates.scoreBasics,
-        scorePoomsae: gradingCandidates.scorePoomsae,
-        scoreKyorugi: gradingCandidates.scoreKyorugi,
-        scoreKyukpa: gradingCandidates.scoreKyukpa,
-        scoreHoshinsul: gradingCandidates.scoreHoshinsul,
-        scoreTheory: gradingCandidates.scoreTheory,
-        scoreCourtesy: gradingCandidates.scoreCourtesy,
-        scoreIntegrity: gradingCandidates.scoreIntegrity,
-        scorePerseverance: gradingCandidates.scorePerseverance,
-        scoreSelfControl: gradingCandidates.scoreSelfControl,
-        scoreIndomitableSpirit: gradingCandidates.scoreIndomitableSpirit,
-        outcome: gradingCandidates.outcome,
-        examinerNotes: gradingCandidates.examinerNotes,
-        overrideReason: gradingCandidates.eligibilityOverrideReason,
-        fullName: memberProfiles.fullName,
-        email: users.email,
-      })
-      .from(gradingCandidates)
-      .innerJoin(users, eq(users.id, gradingCandidates.userId))
-      .leftJoin(memberProfiles, eq(memberProfiles.userId, gradingCandidates.userId))
-      .where(eq(gradingCandidates.gradingId, gradingId)),
-    readOnly ? [] : db
-      .select({
-        id: users.id,
-        email: users.email,
-        status: users.status,
-        joinedAt: users.createdAt,
-        fullName: memberProfiles.fullName,
-        beltGrade: memberProfiles.beltGrade,
-        rankAttainedAt: memberProfiles.rankAttainedAt,
-      })
-      .from(users)
-      .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
-      .where(inArray(users.role, [...MEMBER_ROLES]))
-      .groupBy(users.id, memberProfiles.id),
-    readOnly ? [] : db
-      .select({
-        userId: dues.userId,
-        outstanding: sql<number>`count(${dues.id})`.mapWith(Number),
-      })
-      .from(dues)
-      .where(eq(dues.paid, false))
-      .groupBy(dues.userId),
-    readOnly ? new Map() : attendanceStatsByUser(),
-    db
-      .select({
-        inviteId: gradingExaminerInvites.id,
-        candidateId: gradingExaminerMarks.candidateId,
-        examinerName: gradingExaminerInvites.examinerName,
-        examinerEmail: gradingExaminerInvites.examinerEmail,
-        scoreBasics: gradingExaminerMarks.scoreBasics,
-        scorePoomsae: gradingExaminerMarks.scorePoomsae,
-        scoreKyorugi: gradingExaminerMarks.scoreKyorugi,
-        scoreKyukpa: gradingExaminerMarks.scoreKyukpa,
-        scoreHoshinsul: gradingExaminerMarks.scoreHoshinsul,
-        scoreTheory: gradingExaminerMarks.scoreTheory,
-        notes: gradingExaminerMarks.notes,
-        submittedAt: gradingExaminerMarks.submittedAt,
-      })
-      .from(gradingExaminerMarks)
-      .innerJoin(
-        gradingExaminerInvites,
-        eq(gradingExaminerInvites.id, gradingExaminerMarks.inviteId)
-      )
-      .where(eq(gradingExaminerInvites.gradingId, gradingId))
-      .orderBy(desc(gradingExaminerMarks.submittedAt)),
-    db.select({
-      userId: dues.userId,
-      amount: dues.amount,
-      paid: dues.paid,
-      paymentClaimed: dues.paymentClaimed,
-      receiptNo: dues.receiptNo,
-      fullName: memberProfiles.fullName,
-      email: users.email,
-    }).from(dues)
-      .innerJoin(users, eq(users.id, dues.userId))
-      .leftJoin(memberProfiles, eq(memberProfiles.userId, dues.userId))
-      .where(eq(dues.gradingId, gradingId)),
-  ]);
-
-  const externalMarksByCandidate = new Map<string, typeof externalMarkRows>();
-  for (const mark of externalMarkRows) {
-    const rows = externalMarksByCandidate.get(mark.candidateId) ?? [];
-    rows.push(mark);
-    externalMarksByCandidate.set(mark.candidateId, rows);
-  }
-  const examinerInvites = await db.select({ id: gradingExaminerInvites.id, name: gradingExaminerInvites.examinerName, email: gradingExaminerInvites.examinerEmail, isChief: gradingExaminerInvites.isChiefExaminer })
-    .from(gradingExaminerInvites)
-    .where(and(eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.revokedAt)))
-    .orderBy(desc(gradingExaminerInvites.createdAt));
-  const marksByInvite = new Map<string, number>();
-  for (const mark of externalMarkRows) marksByInvite.set(mark.inviteId, (marksByInvite.get(mark.inviteId) ?? 0) + 1);
+      getGradingWindow(),
+      readOnly
+        ? []
+        : db
+            .select({
+              id: users.id,
+              email: users.email,
+              status: users.status,
+              joinedAt: users.createdAt,
+              fullName: memberProfiles.fullName,
+              beltGrade: memberProfiles.beltGrade,
+              rankAttainedAt: memberProfiles.rankAttainedAt,
+            })
+            .from(users)
+            .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
+            .where(inArray(users.role, [...MEMBER_ROLES])),
+      readOnly
+        ? []
+        : db
+            .select({
+              userId: dues.userId,
+              outstanding: sql<number>`count(${dues.id})`.mapWith(Number),
+            })
+            .from(dues)
+            .where(and(eq(dues.paid, false), NOT_A_GRADING_FEE))
+            .groupBy(dues.userId),
+      attendanceStatsByUser(),
+      db
+        .select()
+        .from(gradingHistory)
+        .where(eq(gradingHistory.gradingId, gradingId))
+        .orderBy(desc(gradingHistory.createdAt))
+        .limit(200),
+      grading.submittedBy
+        ? db
+            .select({ name: memberProfiles.fullName })
+            .from(memberProfiles)
+            .where(eq(memberProfiles.userId, grading.submittedBy))
+        : [],
+    ]);
 
   const outstandingByUser = new Map(duesRows.map((d) => [d.userId, d.outstanding]));
-  const enteredIds = new Set(entered.map((c) => c.userId));
-  const feePaidCount = feeCharges.filter((c) => c.paid).length;
-
+  const enteredIds = new Set(panel.candidates.map((c) => c.userId));
+  const nameByUser = new Map(panel.candidates.map((c) => [c.userId, c.name]));
+  const feePaidCount = charges.filter((c) => c.paid).length;
 
   // Everyone not already entered, with their options judged as at the grading
   // date rather than today - a candidate entered in advance still has to clear
   // time-in-grade by the day they are examined.
   const available = roster
-    .filter((m) => !enteredIds.has(m.id))
+    .filter((m) => !enteredIds.has(m.id) && m.id !== viewer.id)
     .map((m) => {
       const resolved = resolveRank(m.beltGrade);
       const stats = attendanceByUser.get(m.id);
@@ -194,7 +120,7 @@ export default async function GradingPanelPage({
           asOf: new Date(grading.date),
         }).map((o) => ({
           targetBeltId: o.target.id,
-          targetLabel: o.target.name,
+          targetLabel: targetLabel(resolved.rank, o.target),
           isDouble: o.isDouble,
           eligible: o.eligible,
           blockers: o.blockers.map((b) => b.message),
@@ -204,61 +130,56 @@ export default async function GradingPanelPage({
     .filter((m) => m.options.length > 0)
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const candidates = entered
-    .map((c) => {
-      const from = rankById(c.fromRank);
-      const to = beltById(c.toBelt);
-      // A record pointing at a rank or belt no longer on the ladder cannot be
-      // marked, but must still be visible so a coach can remove it.
-      const promotion = from && to ? buildPromotion(from, to) : null;
-
-      return {
-        id: c.id,
-        name: c.fullName ?? c.email,
-        fromLabel: from ? rankLabel(from) : c.fromRank,
-        toLabel: to ? to.name : c.toBelt,
-        toBeltId: c.toBelt,
-        fromRankId: c.fromRank,
-        awardedRankId: c.awardedRank,
-        isDouble: promotion?.isDouble ?? false,
-        outcome: c.outcome,
-        examinerNotes: c.examinerNotes,
-        overrideReason: c.overrideReason,
-        externalMarks: (externalMarksByCandidate.get(c.id) ?? []).map((mark) => ({
-          examinerName: mark.examinerName,
-          examinerEmail: mark.examinerEmail,
-          submittedAt: mark.submittedAt.toISOString(),
-          notes: mark.notes,
-          scores: {
-            basics: mark.scoreBasics,
-            poomsae: mark.scorePoomsae,
-            kyorugi: mark.scoreKyorugi,
-            kyukpa: mark.scoreKyukpa,
-            hoshinsul: mark.scoreHoshinsul,
-            theory: mark.scoreTheory,
-          },
-        })),
-        scores: {
-          basics: c.scoreBasics,
-          poomsae: c.scorePoomsae,
-          kyorugi: c.scoreKyorugi,
-          kyukpa: c.scoreKyukpa,
-          hoshinsul: c.scoreHoshinsul,
-          theory: c.scoreTheory,
-        },
-        behaviouralScores: {
-          courtesy: c.scoreCourtesy,
-          integrity: c.scoreIntegrity,
-          perseverance: c.scorePerseverance,
-          selfControl: c.scoreSelfControl,
-          indomitableSpirit: c.scoreIndomitableSpirit,
-        },
-        valid: promotion !== null,
-      };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  const unresolved = candidates.filter((c) => c.outcome === "pending").length;
+  const candidates = panel.candidates.map((c): PanelCandidate => {
+    const stats = attendanceByUser.get(c.userId);
+    const awarded = rankById(c.awardedRank);
+    const scores = technicalScores(c);
+    const behaviour = behaviouralScores(c);
+    return {
+      id: c.id,
+      name: c.name,
+      fromLabel: c.from ? rankLabelWithStripe(c.from) : c.fromRank,
+      toLabel: c.from && c.to ? targetLabel(c.from, c.to) : c.toBelt,
+      poomsae: c.promotion?.requiredPoomsae ?? [],
+      awardable: (c.promotion?.awardable ?? []).map((rank) => ({
+        id: rank.id,
+        label: rankLabelWithStripe(rank),
+      })),
+      externallyCertified: awarded?.externallyCertified ?? false,
+      valid: c.promotion !== null,
+      isDouble: c.promotion?.isDouble ?? false,
+      outcome: c.outcome,
+      awardedRankId: c.awardedRank,
+      awardedLabel: awarded && isPromoting(c.outcome) ? rankLabelWithStripe(awarded) : null,
+      notes: c.examinerNotes ?? "",
+      decision: c.decision,
+      overrideReason: c.eligibilityOverrideReason,
+      feeOwing: c.charge !== null && !c.charge.paid,
+      feeNote: c.feeNote,
+      certificateNo: c.externalCertificateNo,
+      attendance: {
+        label: stats ? describeAttendance(stats) : "no sessions recorded",
+        suggested: suggestedAttendanceMark(stats?.pct ?? null),
+      },
+      notExamined: c.notExamined,
+      scores,
+      behaviouralScores: behaviour,
+      examinerMarks: c.examinerMarks.map((mark) => ({
+        id: mark.id,
+        examinerName: mark.examinerName,
+        submittedAt: mark.submittedAt.toISOString(),
+        notes: mark.notes,
+        locked: mark.locked,
+        scores: mark.scores,
+      })),
+      hasMarks:
+        c.examinerMarks.length > 0 ||
+        [...Object.values(scores), ...Object.values(behaviour)].some((mark) => mark !== null),
+      isSelf: c.userId === viewer.id,
+    };
+  });
+  const passing = panel.candidates.filter((c) => isPromoting(c.outcome)).length;
+  const now = new Date();
 
   return (
     <div className="max-w-4xl space-y-8">
@@ -270,11 +191,11 @@ export default async function GradingPanelPage({
           &larr; All gradings
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold text-brand-black">{grading.title}</h1>
+          <h1 className="ui-title">{grading.title}</h1>
           <span
-            className={`rounded-full px-2 py-0.5 text-xs font-medium ${GRADING_STATUS_STYLES[grading.status]}`}
+            className={`rounded-full px-2 py-0.5 text-xs font-medium ${GRADING_STATUS_STYLES[stage]}`}
           >
-            {GRADING_STATUS_LABELS[grading.status]}
+            {GRADING_STATUS_LABELS[stage]}
           </span>
         </div>
         <p className="text-sm text-zinc-500">
@@ -284,10 +205,10 @@ export default async function GradingPanelPage({
         {grading.notes && <p className="mt-2 text-sm text-zinc-600">{grading.notes}</p>}
       </div>
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
+      <div className="ui-card p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-semibold text-brand-black">Grading Fee</h2>
+            <h2 className="text-lg font-semibold tracking-tight text-brand-black">Grading Fee</h2>
             <p className="mt-1 text-sm text-zinc-500">
               Charged to each candidate when they are entered, and settled through the
               normal payments flow.
@@ -296,18 +217,18 @@ export default async function GradingPanelPage({
           <GradingFeeControl gradingId={gradingId} fee={grading.fee} readOnly={readOnly} />
         </div>
 
-        {feeCharges.length > 0 && (
+        {charges.length > 0 && (
           <div className="mt-4">
             <div className="text-xs font-medium text-zinc-500">
-              {feePaidCount} of {feeCharges.length} paid
+              {feePaidCount} of {charges.length} paid
             </div>
-            <ul className="mt-2 divide-y divide-black/5 text-sm">
-              {feeCharges.map((c) => (
+            <ul className="mt-2 divide-y divide-(--ui-line) text-sm">
+              {charges.map((c) => (
                 <li
                   key={c.userId}
                   className="flex flex-wrap items-center justify-between gap-2 py-2"
                 >
-                  <span className="text-brand-black">{c.fullName ?? c.email}</span>
+                  <span className="text-brand-black">{nameByUser.get(c.userId) ?? "Former candidate"}</span>
                   <span className="flex items-center gap-2">
                     <span className="text-xs text-zinc-500">
                       NGN {Number(c.amount).toLocaleString()}
@@ -334,58 +255,62 @@ export default async function GradingPanelPage({
       </div>
 
 
-      {grading.status === "published" && (
-        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
-          This grading is published and its promotions have been applied. Results are now
-          visible to the candidates, and the record is read-only.
-        </div>
-      )}
-
       {grading.status === "cancelled" && (
-        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-600">
+        <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-600">
           This grading was cancelled. No promotions were applied.
         </div>
       )}
 
+      <ResultsControl
+        gradingId={gradingId}
+        stage={stage}
+        problems={panel.problems}
+        passing={passing}
+        submittedByName={submitter?.name ?? null}
+        canApprove={grading.submittedBy !== viewer.id && !enteredIds.has(viewer.id)}
+        canReopen={!enteredIds.has(viewer.id)}
+      />
+
       {!readOnly && <ExternalExaminerInviteForm gradingId={gradingId} />}
-      <ExaminerRoster gradingId={gradingId} examiners={examinerInvites.map((invite) => ({ ...invite, marksSubmitted: marksByInvite.get(invite.id) ?? 0 }))} />
+      <ExaminerRoster
+        gradingId={gradingId}
+        readOnly={readOnly}
+        examiners={examiners.map((examiner) => ({
+          id: examiner.id,
+          name: examiner.examinerName,
+          email: examiner.examinerEmail,
+          isChief: examiner.isChiefExaminer,
+          expired: examiner.expiresAt <= now,
+          marksSubmitted: panel.candidates.filter((c) =>
+            c.examinerMarks.some((mark) => mark.inviteId === examiner.id && mark.locked)
+          ).length,
+        }))}
+      />
 
       {!readOnly && (
-        <div className="rounded-xl border border-black/10 bg-white p-6">
-          <h2 className="font-semibold text-brand-black">Enter Candidates</h2>
+        <div className="ui-card p-6">
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">Enter Candidates</h2>
           {windowState.open ? (
             <>
               <p className="mt-1 text-sm text-zinc-500">
-                Pick the rank being graded to. A double covers two ranks in one sitting and
-                carries a higher pass mark, a higher per-component minimum, and both forms.
+                Choose what they are testing for. Someone who does not meet the requirements can
+                still go in, but you have to say why.
               </p>
               <AddCandidateForm gradingId={gradingId} members={available} />
             </>
           ) : (
             <p className="mt-2 text-sm text-zinc-500">
               {windowState.label} Candidates can only be entered while a grading period is
-              open. Marking and publishing this grading still work.
+              open. Marking and publishing still work.
             </p>
           )}
         </div>
       )}
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-semibold text-brand-black">
-            Panel ({candidates.length})
-          </h2>
-          {!readOnly && candidates.length > 0 && (
-            <PublishGradingButton
-              gradingId={gradingId}
-              unresolved={unresolved}
-              promoting={
-                candidates.filter((c) => c.outcome === "pass" || c.outcome === "distinction")
-                  .length
-              }
-            />
-          )}
-        </div>
+      <div className="ui-card p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">
+          Candidates ({candidates.length})
+        </h2>
 
         {candidates.length === 0 ? (
           <p className="mt-3 text-sm text-zinc-500">
@@ -394,11 +319,40 @@ export default async function GradingPanelPage({
         ) : (
           <div className="mt-4 space-y-4">
             {candidates.map((c) => (
-              <CandidateScoring key={c.id} candidate={c} readOnly={readOnly} />
+              <CandidateScoring
+                key={c.id}
+                candidate={c}
+                readOnly={readOnly}
+                published={stage === "published"}
+                approving={stage === "submitted" && grading.submittedBy !== viewer.id}
+              />
             ))}
           </div>
         )}
       </div>
+
+      {history.length > 0 && (
+        <details className="ui-card p-6">
+          <summary className="cursor-pointer text-lg font-semibold tracking-tight text-brand-black">
+            History
+          </summary>
+          <ul className="mt-4 divide-y divide-(--ui-line) text-sm">
+            {history.map((entry) => (
+              <li key={entry.id} className="py-2">
+                <div className="text-brand-black">{entry.summary}</div>
+                <div className="text-xs text-zinc-500">
+                  {entry.actorName} ·{" "}
+                  {entry.createdAt.toLocaleString("en-NG", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: "Africa/Lagos",
+                  })}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
