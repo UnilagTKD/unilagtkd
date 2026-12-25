@@ -40,21 +40,22 @@ export function AttendanceForm({
   }
 
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-      <ul className="divide-y divide-black/5">
+    <div className="ui-card p-4 sm:p-6">
+      <ul className="divide-y divide-(--ui-line)">
         {roster.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <Link href={`/dashboard/coach/members/${recordSlug(r.name, r.id)}`} className="min-w-0 break-words text-sm font-medium text-brand-black hover:text-brand-red">{r.name}</Link>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
               <input
                 type="checkbox"
+                className="ui-switch"
                 checked={state[r.id]}
                 onChange={(e) => {
                   setState((s) => ({ ...s, [r.id]: e.target.checked }));
                   setSaved(false);
                 }}
               />
-              Present
+              <span className={`w-14 ${state[r.id] ? "text-brand-blue" : "text-zinc-500"}`}>{state[r.id] ? "Present" : "Absent"}</span>
             </label>
           </li>
         ))}
@@ -65,7 +66,7 @@ export function AttendanceForm({
           type="button"
           onClick={save}
           disabled={saving}
-          className="rounded-full bg-brand-red px-5 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-5 py-2 text-sm"
         >
           {saving ? "Saving..." : "Save Attendance"}
         </button>
