@@ -31,8 +31,8 @@ export function LeaveRequestsPanel({ requests, reviewerId }: { requests: LeaveRe
   const settled = requests.filter((r) => r.status !== "pending");
 
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
-      <h2 className="font-semibold text-brand-black">
+    <div id="leave-requests" className="ui-card p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-brand-black">
         Leave Requests ({pending.length} awaiting you)
       </h2>
       <p className="mt-1 text-xs text-zinc-500">
@@ -53,7 +53,7 @@ export function LeaveRequestsPanel({ requests, reviewerId }: { requests: LeaveRe
               {formatRange(r.startDate, r.endDate)}
             </div>
             <p className="mt-2 text-sm text-zinc-700">{r.details}</p>
-            {r.userId === reviewerId && reviewerId ? <p className="mt-3 text-sm text-zinc-600">Another coach must review your own leave request.</p> : <LeaveRequestReview requestId={r.id} />}
+            {r.userId === reviewerId && reviewerId ? <p className="mt-3 text-sm text-zinc-600">Another coach or admin must review your own leave request.</p> : <LeaveRequestReview requestId={r.id} />}
           </li>
         ))}
         {pending.length === 0 && (
@@ -66,7 +66,7 @@ export function LeaveRequestsPanel({ requests, reviewerId }: { requests: LeaveRe
           <h3 className="mt-6 text-xs font-semibold uppercase tracking-wide text-zinc-500">
             Decided
           </h3>
-          <ul className="mt-2 divide-y divide-black/5 text-sm">
+          <ul className="mt-2 divide-y divide-(--ui-line) text-sm">
             {settled.map((r) => (
               <li key={r.id} className="flex items-start justify-between gap-3 py-2">
                 <div>
@@ -103,11 +103,11 @@ export function ApprovedLeaveList({
   >[];
 }) {
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
-      <h2 className="font-semibold text-brand-black">
+    <div className="ui-card p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-brand-black">
         Approved Leave ({requests.length})
       </h2>
-      <ul className="mt-4 divide-y divide-black/5">
+      <ul className="mt-4 divide-y divide-(--ui-line)">
         {requests.map((request) => (
           <li key={request.id} className="py-3 text-sm">
             <span className="font-medium text-brand-black">{request.memberName}</span>
