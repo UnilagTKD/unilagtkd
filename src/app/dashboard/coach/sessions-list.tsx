@@ -90,14 +90,14 @@ function EditSessionForm({
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : "Save Changes"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>
@@ -125,7 +125,7 @@ export function SessionsList({ sessions }: { sessions: Session[] }) {
   }
 
   return (
-    <ul className="mt-4 divide-y divide-black/5 text-sm">
+    <ul className="mt-4 divide-y divide-(--ui-line) text-sm">
       {sessions.map((s) =>
         editingId === s.id ? (
           <li key={s.id} className="py-3">
@@ -149,14 +149,14 @@ export function SessionsList({ sessions }: { sessions: Session[] }) {
             <div className="flex flex-wrap items-center gap-2 sm:flex-none">
               <Link
                 href={`/dashboard/coach/attendance/${recordSlug(s.title, s.id)}`}
-                className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-zinc-50"
+                className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs text-brand-black"
               >
                 Record Attendance
               </Link>
               <button
                 type="button"
                 onClick={() => setEditingId(s.id)}
-                className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-semibold text-brand-black hover:bg-zinc-50"
+                className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs text-brand-black"
               >
                 Edit
               </button>
@@ -164,7 +164,7 @@ export function SessionsList({ sessions }: { sessions: Session[] }) {
                 type="button"
                 onClick={() => onDelete(s.id)}
                 disabled={deletingId === s.id}
-                className="rounded-full border border-brand-red px-3 py-1.5 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
+                className="ui-btn ui-btn-outline px-3 py-1.5 text-xs"
               >
                 {deletingId === s.id ? "..." : "Delete"}
               </button>
