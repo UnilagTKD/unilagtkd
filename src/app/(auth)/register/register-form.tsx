@@ -13,6 +13,8 @@ import { submitApplication } from "./actions";
 import { BotProtection, type BotProtectionInput } from "@/components/form/bot-protection";
 import { academicInfoError, type MembershipCategory } from "@/lib/validation/academic";
 import { isReturningSemesterMember } from "@/lib/returning-semester-members";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 type SubCommittee = { id: string; name: string; description: string | null };
 
@@ -202,13 +204,13 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
             </Field>
 
             {studentCategory && <Field label="Student programme" error={errors.membershipCategory?.message}>
-              <select {...register("membershipCategory")} className={inputClass} defaultValue="">
+              <Select {...register("membershipCategory")} className={inputClass} defaultValue="">
                 <option value="" disabled>
                   Select category
                 </option>
                 <option value="undergraduate">Student-Member (Undergraduate)</option>
                 <option value="postgraduate">Student-Member (Postgraduate)</option>
-              </select>
+              </Select>
             </Field>}
 
             <Field label="Full Name (Surname First)" error={errors.fullName?.message}>
@@ -247,13 +249,13 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
                 <input {...register("levelYear")} className={inputClass} placeholder="e.g. 300" />
               </Field>}
               <Field label="Gender" error={errors.gender?.message}>
-                <select {...register("gender")} className={inputClass} defaultValue="">
+                <Select {...register("gender")} className={inputClass} defaultValue="">
                   <option value="" disabled>
                     Select
                   </option>
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
-                </select>
+                </Select>
               </Field>
               <Field label="Date of Birth" error={errors.dob?.message}>
                 <input type="date" {...register("dob")} className={inputClass} />
@@ -351,7 +353,7 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
             {priorTraining && (
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Current Belt / Grade" error={errors.beltGrade?.message}>
-                  <select
+                  <Select
                     {...register("beltGrade")}
                     className={inputClass}
                     defaultValue=""
@@ -362,7 +364,7 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
                         {belt}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="Affiliated Club / Academy" error={errors.affiliatedClub?.message}>
                   <input {...register("affiliatedClub")} className={inputClass} />
@@ -380,7 +382,7 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
               </p>
               <div className="mt-2 grid gap-4 sm:grid-cols-3">
                 <Field label="1st Preference" error={errors.subCommitteePref1Id?.message}>
-                  <select {...register("subCommitteePref1Id")} className={inputClass} defaultValue="">
+                  <Select {...register("subCommitteePref1Id")} className={inputClass} defaultValue="">
                     <option value="" disabled>
                       Select
                     </option>
@@ -389,10 +391,10 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
                         {sc.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="2nd Preference" error={errors.subCommitteePref2Id?.message}>
-                  <select {...register("subCommitteePref2Id")} className={inputClass} defaultValue="">
+                  <Select {...register("subCommitteePref2Id")} className={inputClass} defaultValue="">
                     <option value="" disabled>
                       Select
                     </option>
@@ -401,10 +403,10 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
                         {sc.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
                 <Field label="3rd Preference" error={errors.subCommitteePref3Id?.message}>
-                  <select {...register("subCommitteePref3Id")} className={inputClass} defaultValue="">
+                  <Select {...register("subCommitteePref3Id")} className={inputClass} defaultValue="">
                     <option value="" disabled>
                       Select
                     </option>
@@ -413,7 +415,7 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
                         {sc.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               </div>
             </div>
@@ -578,32 +580,32 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
         )}
 
         <div className="flex items-center justify-between border-t border-black/10 pt-6">
-          <button
+          <Button
             type="button"
             onClick={back}
             disabled={step === 0 || isReadingImage || isSubmitting}
-            className="rounded-full border border-zinc-300 px-5 py-2 text-sm font-medium text-zinc-700 disabled:opacity-40"
+            className="border border-zinc-300 bg-white border-zinc-300 px-5 py-2 text-sm font-medium text-zinc-700"
           >
             Back
-          </button>
+          </Button>
 
           {step < STEPS.length - 1 ? (
-            <button
+            <Button
               type="button"
               onClick={next}
               disabled={isReadingImage}
-              className="rounded-full bg-brand-red px-6 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+              className="bg-brand-red px-6 py-2 text-sm text-white hover:bg-brand-red-dark"
             >
               Continue
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button busy={isSubmitting}
               type="submit"
               disabled={isSubmitting || isReadingImage}
-              className="rounded-full bg-brand-red px-6 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+              className="bg-brand-red px-6 py-2 text-sm text-white hover:bg-brand-red-dark"
             >
               {isSubmitting ? "Submitting..." : "Submit Application"}
-            </button>
+            </Button>
           )}
         </div>
       </form>
