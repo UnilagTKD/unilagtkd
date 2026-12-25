@@ -19,7 +19,7 @@ export default async function MembershipFitnessPage({ searchParams }: { searchPa
 
   return (
     <div className="max-w-2xl space-y-6">
-      <h1 className="text-2xl font-bold text-brand-black">Membership fitness</h1>
+      <h1 className="ui-title">Membership fitness</h1>
       <form action="/dashboard/membership-fitness" className="flex flex-wrap items-end gap-3">
         <label className="min-w-0 flex-1 text-sm">
           Member
@@ -28,7 +28,7 @@ export default async function MembershipFitnessPage({ searchParams }: { searchPa
             {members.map(({ id, name, email }) => <option key={id} value={id}>{name} ({email})</option>)}
           </select>
         </label>
-        <button type="submit" className="rounded-full bg-brand-blue px-4 py-2 text-sm font-semibold text-white">Open scores</button>
+        <button type="submit" className="ui-btn bg-brand-blue text-white px-4 py-2 text-sm">Open scores</button>
       </form>
       {selected && <FitnessForm key={selected.id} userId={selected.id} name={selected.name} result={result} />}
     </div>
