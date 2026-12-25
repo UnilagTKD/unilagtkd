@@ -61,6 +61,21 @@
   }
   .ui-btn:active:not(:disabled) { transform: scale(0.97); }
   .ui-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+  .ui-btn[aria-busy="true"] { cursor: progress; opacity: 0.85; }
+  .ui-spinner {
+    flex: none;
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 999px;
+    animation: ui-spin 700ms linear infinite;
+  }
+  /* In a button the loader opens only if the wait is long enough to notice. */
+  .ui-btn > .ui-spinner {
+    animation: ui-spin 700ms linear infinite, ui-loader-in 220ms 300ms var(--ui-ease-out) both;
+  }
+
   .ui-btn-primary { background: var(--brand-red); color: #fff; }
   .ui-btn-quiet { border-color: #c9cce0; background: #fff; color: #34374f; }
   .ui-btn-outline { border-color: var(--brand-red); background: #fff; color: var(--brand-red); }
