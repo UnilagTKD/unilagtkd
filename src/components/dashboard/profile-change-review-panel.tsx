@@ -17,8 +17,8 @@ export async function ProfileChangeReviewPanel() {
     .from(profileChangeRequests).innerJoin(users, eq(users.id, profileChangeRequests.userId))
     .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id)).where(eq(profileChangeRequests.status, "pending"))
     .orderBy(desc(profileChangeRequests.createdAt));
-  return <section className="rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-    <h2 className="font-semibold text-brand-black">Profile change requests ({requests.length})</h2>
+  return <section className="ui-card p-4 sm:p-6">
+    <h2 className="text-lg font-semibold tracking-tight text-brand-black">Profile change requests ({requests.length})</h2>
     {requests.length === 0 && <p className="mt-2 text-sm text-zinc-500">No profile changes awaiting review.</p>}
     <ul className="mt-4 space-y-4">{requests.map(({request, name, email}) => <li key={request.id} className="rounded-lg border border-zinc-200 p-3 sm:p-4">
       <h3 className="font-medium">{name ?? email}</h3>
