@@ -1,3 +1,5 @@
+import { PillTabs } from "@/components/portal/pill-tabs";
+import { ToolTiles } from "@/components/portal/tool-tiles";
 import { getExcoContext } from "@/lib/session";
 import { applicationReviewColumns } from "@/lib/application-review-data";
 import {
@@ -189,6 +191,7 @@ export async function ExcoOfficeSection() {
       ? db
           .select({
             id: leaveRequests.id,
+            userId: leaveRequests.userId,
             reasonCategory: leaveRequests.reasonCategory,
             startDate: leaveRequests.startDate,
             endDate: leaveRequests.endDate,
@@ -271,137 +274,61 @@ export async function ExcoOfficeSection() {
   return (
     <section className="space-y-8">
       <div>
-        <span className="text-xs font-semibold uppercase tracking-widest text-brand-red">
+        <span className="text-sm font-semibold text-brand-red">
           Executive Committee
         </span>
-        <h1 className="mt-1 text-2xl font-bold text-brand-black">{heading}</h1>
+        <h1 className="ui-stat-value mt-1">{heading}</h1>
         {duties && <p className="mt-1 max-w-2xl text-sm text-zinc-500">{duties}</p>}
       </div>
 
-      {!position && (
-        <div className="rounded-xl border border-yellow-300 bg-yellow-50 p-4 text-sm text-yellow-800">
+      {!position && user.role !== "admin" && (
+        <div className="rounded-2xl border border-yellow-300 bg-yellow-50 p-4 text-sm text-yellow-800">
           You have not been assigned an executive office yet, so this dashboard is
           read-only. Ask an Admin to set your office.
         </div>
       )}
 
-      <nav aria-label="Office tools" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {canReviewProfileChanges && <Link href="/dashboard/verifications" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">Verifications</h2><p className="mt-1 text-xs text-zinc-600">Review member profile changes.</p></Link>}
-        {canValidateFitness && <Link href="/dashboard/membership-fitness" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">Fitness tests</h2><p className="mt-1 text-xs text-zinc-600">Enter and validate members&apos; fitness results.</p></Link>}
-        {position === "treasurer" && <Link href="/dashboard/treasury/logbook" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">Payment logbook</h2><p className="mt-1 text-xs text-zinc-600">View confirmed payments and receipts.</p></Link>}
-        {position === "president" && <Link href="/dashboard/reports" className="rounded-xl border border-blue-100 bg-white p-4 shadow-sm hover:border-blue-400"><h2 className="font-semibold text-brand-blue">Monthly summaries</h2><p className="mt-1 text-xs text-zinc-600">Review club reports and recipients.</p></Link>}
-      </nav>
-
+      <ToolTiles label="Office tools" tiles={[
+        ...(canReviewProfileChanges ? [{ href: "/dashboard/verifications", title: "Verifications", description: "Review member profile changes." }] : []),
+        ...(canValidateFitness ? [{ href: "/dashboard/membership-fitness", title: "Fitness tests", description: "Enter and validate members' fitness results." }] : []),
+        ...(position === "treasurer" ? [{ href: "/dashboard/treasury/logbook", title: "Payment logbook", description: "View confirmed payments and receipts." }] : []),
+        ...(position === "president" ? [{ href: "/dashboard/reports", title: "Monthly summaries", description: "Review club reports and recipients." }] : []),
+      ]} />
 
       {canManageDues && <PaymentClaimAlert key={duesTotals.claimedCount} initialCount={duesTotals.claimedCount} />}
 
       <div className="grid gap-4 sm:grid-cols-3">
         {canViewApplications && (
-          <div className="rounded-xl border border-black/10 bg-white p-5">
-            <div className="text-xs uppercase tracking-wide text-zinc-500">Pending Applications</div>
-            <div className="mt-1 text-2xl font-bold text-brand-black">{pendingApplications.length}</div>
+          <div className="ui-card p-5">
+            <div className="text-sm text-zinc-600">Pending Applications</div>
+            <div className="ui-stat-value mt-1">{pendingApplications.length}</div>
           </div>
         )}
-        <div className="rounded-xl border border-black/10 bg-white p-5">
-          <div className="text-xs uppercase tracking-wide text-zinc-500">Active Members</div>
-          <div className="mt-1 text-2xl font-bold text-brand-black">{members.length}</div>
+        <div className="ui-card p-5">
+          <div className="text-sm text-zinc-600">Active Members</div>
+          <div className="ui-stat-value mt-1">{members.length}</div>
         </div>
         {canViewDues && (
-          <div className="rounded-xl border border-black/10 bg-white p-5">
-            <div className="text-xs uppercase tracking-wide text-zinc-500">Dues Outstanding</div>
-            <div className="mt-1 text-2xl font-bold text-brand-black">{duesTotals.outstandingCount}</div>
+          <div className="ui-card p-5">
+            <div className="text-sm text-zinc-600">Dues Outstanding</div>
+            <div className="ui-stat-value mt-1">{duesTotals.outstandingCount}</div>
           </div>
         )}
         {canReviewLeave && (
-          <div className="rounded-xl border border-black/10 bg-white p-5">
-            <div className="text-xs uppercase tracking-wide text-zinc-500">Leave Requests</div>
-            <div className="mt-1 text-2xl font-bold text-brand-black">{pendingLeave.length}</div>
+          <div className="ui-card p-5">
+            <div className="text-sm text-zinc-600">Leave Requests</div>
+            <div className="ui-stat-value mt-1">{pendingLeave.length}</div>
           </div>
         )}
       </div>
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
-        <h2 className="font-semibold text-brand-black">Announcements</h2>
-        {canManageAnnouncements ? (
-          <div className="mt-4">
-            <AnnouncementForm />
-          </div>
-        ) : (
-          <p className="mt-1 text-xs text-zinc-500">
-            Read-only. Announcements are posted by the President, Vice President, and
-            General Secretary.
-          </p>
-        )}
-        <ul className="mt-6 divide-y divide-black/5">
-          {allAnnouncements.map((a) => (
-            <li key={a.id} className="flex items-start justify-between py-3">
-              <div>
-                <div className="text-sm font-semibold text-brand-black">{a.title}</div>
-                <p className="mt-1 text-sm text-zinc-600">{a.body}</p>
-                <span className="mt-1 inline-block text-xs uppercase tracking-wide text-zinc-400">
-                  {a.audience}
-                </span>
-              </div>
-              {canManageAnnouncements && <DeleteAnnouncementButton id={a.id} />}
-            </li>
-          ))}
-          {allAnnouncements.length === 0 && (
-            <li className="py-2 text-sm text-zinc-500">No announcements yet.</li>
-          )}
-        </ul>
-      </div>
-
-      {canReviewLeave && (
-        <LeaveRequestsPanel
-          requests={leaveRows.map((r) => ({
-            id: r.id,
-            memberName: r.memberName ?? r.memberEmail,
-            reasonCategory: r.reasonCategory,
-            startDate: r.startDate,
-            endDate: r.endDate,
-            details: r.details,
-            status: r.status,
-            reviewNotes: r.reviewNotes,
-          }))}
-        />
-      )}
-
-      {canViewApprovedLeave && (
-        <ApprovedLeaveList
-          requests={approvedLeaveRows.map((r) => ({
-            id: r.id,
-            memberName: r.memberName ?? r.memberEmail,
-            reasonCategory: r.reasonCategory,
-            startDate: r.startDate,
-            endDate: r.endDate,
-          }))}
-        />
-      )}
-
-      {canViewWelfare && (
-        <WelfarePanel
-          rows={welfareRows.map((r) => ({
-            id: r.id,
-            name: r.fullName ?? r.email,
-            phone: r.phone,
-            bloodGroup: r.bloodGroup,
-            genotype: r.genotype,
-            allergies: r.allergies,
-            chronicConditions: r.chronicConditions,
-            recentInjuries: r.recentInjuries,
-            emergencyContactName: r.emergencyContactName,
-            emergencyContactRelationship: r.emergencyContactRelationship,
-            emergencyContactPhone: r.emergencyContactPhone,
-          }))}
-        />
-      )}
-
-      {canViewDues && (
+      <PillTabs label="Office workspace" tabs={[
+        ...(canViewDues ? [{ id: "finance", label: "Finance", count: duesTotals.outstandingCount, panel: (<>{canViewDues && (
         <>
           <FinanceSummary periods={duesSummary} />
 
-          <div className="rounded-xl border border-black/10 bg-white p-6">
-            <h2 className="font-semibold text-brand-black">Dues Overview</h2>
+          <div className="ui-card p-6">
+            <h2 className="text-lg font-semibold tracking-tight text-brand-black">Dues Overview</h2>
             {canManageDues ? (
               <div className="mt-4">
                 <DuesChargeForm students={members.map((m) => ({ id: m.id, name: m.fullName ?? m.email }))} />
@@ -415,14 +342,14 @@ export async function ExcoOfficeSection() {
               Unpaid and awaiting-confirmation charges. Once a charge is paid it drops off this
               list - the member can see their own receipt from Payments.
             </p>
-            <ul className="mt-2 divide-y divide-black/5 text-sm">
+            <ul className="mt-2 divide-y divide-(--ui-line) text-sm">
               {unpaidDues.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span>
                     {d.userFullName ?? d.userEmail}, {d.periodLabel}: &#8358;{d.amount}
                     {!d.paymentClaimed && d.paymentDeclineReason && <span className="mt-1 block text-xs text-red-700">Claim declined: {d.paymentDeclineReason}</span>}
                     {d.paymentClaimed && d.paymentReference && (
-                      <span className="ml-1 text-xs text-zinc-400">
+                      <span className="ml-1 text-xs text-zinc-500">
                         (ref: {d.paymentReference})
                       </span>
                     )}
@@ -459,73 +386,57 @@ export async function ExcoOfficeSection() {
             </ul>
           </div>
         </>
-      )}
-
-      <div className="rounded-xl border border-black/10 bg-white p-6">
-        <h2 className="font-semibold text-brand-black">Sub-Committees</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
-          {allSubCommittees.map((sc) => {
-            const committeeMembers = members.filter((m) => m.subCommitteeId === sc.id);
-            return (
-              <div key={sc.id} className="rounded-lg border border-black/10 p-4">
-                <div className="font-medium text-brand-black">{sc.name}</div>
-                <div className="mt-1 text-xs text-zinc-500">
-                  {committeeMembers.length} member(s)
-                </div>
-                <ul className="mt-2 space-y-1 text-xs text-zinc-600">
-                  {committeeMembers.map((m) => (
-                    <li key={m.id}>{m.fullName ?? m.email}</li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-
-        {canAssignMembers && (
-          <div className="mt-6 border-t border-black/5 pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-              Assignments
-            </h3>
-            <ul className="mt-2 divide-y divide-black/5 text-sm">
-              {members.map((m) => (
-                <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                  <span className="text-brand-black">{m.fullName ?? m.email}</span>
-                  <SubCommitteeAssign
-                    userId={m.id}
-                    currentSubCommitteeId={m.subCommitteeId}
-                    subCommittees={allSubCommittees.map((sc) => ({ id: sc.id, name: sc.name }))}
-                  />
-                </li>
-              ))}
-              {members.length === 0 && (
-                <li className="py-2 text-zinc-500">No members to assign yet.</li>
-              )}
-            </ul>
-          </div>
-        )}
-      </div>
-
-      {canViewRecords && (
-        <MemberRegister
-          note="The club record of every active member, kept by the General Secretary."
-          rows={register.map((r) => ({
+      )}</>) }] : []),
+        ...(canViewWelfare ? [{ id: "welfare", label: "Welfare", panel: (<>{canViewWelfare && (
+        <WelfarePanel
+          rows={welfareRows.map((r) => ({
             id: r.id,
             name: r.fullName ?? r.email,
-            email: r.email,
             phone: r.phone,
-            membershipCategory: r.membershipCategory,
-            department: r.department,
-            levelYear: r.levelYear,
-            beltGrade: r.beltGrade,
-            subCommitteeName: r.subCommitteeName,
+            bloodGroup: r.bloodGroup,
+            genotype: r.genotype,
+            allergies: r.allergies,
+            chronicConditions: r.chronicConditions,
+            recentInjuries: r.recentInjuries,
+            emergencyContactName: r.emergencyContactName,
+            emergencyContactRelationship: r.emergencyContactRelationship,
+            emergencyContactPhone: r.emergencyContactPhone,
           }))}
         />
-      )}
-
-      {canViewApplications && (
-        <div className="rounded-xl border border-black/10 bg-white p-6">
-          <h2 className="font-semibold text-brand-black">
+      )}</>) }] : []),
+        { id: "announcements", label: "Announcements", panel: (<div className="ui-card p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Announcements</h2>
+        {canManageAnnouncements ? (
+          <div className="mt-4">
+            <AnnouncementForm />
+          </div>
+        ) : (
+          <p className="mt-1 text-xs text-zinc-500">
+            Read-only. Announcements are posted by the President, Vice President, and
+            General Secretary.
+          </p>
+        )}
+        <ul className="mt-6 divide-y divide-(--ui-line)">
+          {allAnnouncements.map((a) => (
+            <li key={a.id} className="flex items-start justify-between py-3">
+              <div>
+                <div className="text-sm font-semibold text-brand-black">{a.title}</div>
+                <p className="mt-1 text-sm text-zinc-600">{a.body}</p>
+                <span className="mt-1 inline-block text-sm text-zinc-600">
+                  {a.audience}
+                </span>
+              </div>
+              {canManageAnnouncements && <DeleteAnnouncementButton id={a.id} />}
+            </li>
+          ))}
+          {allAnnouncements.length === 0 && (
+            <li className="py-2 text-sm text-zinc-500">No announcements yet.</li>
+          )}
+        </ul>
+      </div>) },
+        ...(canViewApplications || canManagePasswordResets ? [{ id: "applications", label: "Applications", count: pendingApplications.length + resetRequests.length, panel: (<>{canViewApplications && (
+        <div className="ui-card p-6">
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">
             Applications Pipeline ({pendingApplications.length} pending)
           </h2>
           {canManageApplications ? (
@@ -548,13 +459,13 @@ export async function ExcoOfficeSection() {
               )}
             </div>
           ) : (
-            <ul className="mt-4 divide-y divide-black/5 text-sm">
+            <ul className="mt-4 divide-y divide-(--ui-line) text-sm">
               {pendingApplications.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                   <span>
                     {a.fullName}, {a.membershipCategory}
                   </span>
-                  <span className="text-xs text-zinc-400">
+                  <span className="text-xs text-zinc-500">
                     {new Date(a.createdAt).toLocaleDateString()}
                   </span>
                 </li>
@@ -566,20 +477,9 @@ export async function ExcoOfficeSection() {
           )}
         </div>
       )}
-
-      <ExcoDirectory
-        rows={excoMembers.map((m) => ({
-          id: m.id,
-          name: m.fullName ?? m.email,
-          email: m.email,
-          position: m.position,
-        }))}
-        currentUserId={user.id}
-      />
-
-      {canManagePasswordResets && resetRequests.length > 0 && (
-        <div className="rounded-xl border border-brand-red/30 bg-white p-6">
-          <h2 className="font-semibold text-brand-black">
+{canManagePasswordResets && resetRequests.length > 0 && (
+        <div className="ui-card border-brand-red/30 p-6">
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">
             Password Reset Requests ({resetRequests.length})
           </h2>
           <p className="mt-1 text-sm text-zinc-500">
@@ -592,15 +492,101 @@ export async function ExcoOfficeSection() {
             ))}
           </div>
         </div>
+      )}</>) }] : []),
+        ...(canReviewLeave || canViewApprovedLeave ? [{ id: "leave", label: "Leave", count: pendingLeave.length, panel: (<>{canReviewLeave && (
+        <LeaveRequestsPanel
+          reviewerId={user.id}
+          requests={leaveRows.map((r) => ({
+            id: r.id,
+            userId: r.userId,
+            memberName: r.memberName ?? r.memberEmail,
+            reasonCategory: r.reasonCategory,
+            startDate: r.startDate,
+            endDate: r.endDate,
+            details: r.details,
+            status: r.status,
+            reviewNotes: r.reviewNotes,
+          }))}
+        />
       )}
+{canViewApprovedLeave && (
+        <ApprovedLeaveList
+          requests={approvedLeaveRows.map((r) => ({
+            id: r.id,
+            memberName: r.memberName ?? r.memberEmail,
+            reasonCategory: r.reasonCategory,
+            startDate: r.startDate,
+            endDate: r.endDate,
+          }))}
+        />
+      )}</>) }] : []),
+        { id: "members", label: "Members", panel: (<><div className="ui-card p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Sub-Committees</h2>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+          {allSubCommittees.map((sc) => {
+            const committeeMembers = members.filter((m) => m.subCommitteeId === sc.id);
+            return (
+              <div key={sc.id} className="rounded-xl border border-(--ui-line) p-4">
+                <div className="font-medium text-brand-black">{sc.name}</div>
+                <div className="mt-1 text-xs text-zinc-500">
+                  {committeeMembers.length} member(s)
+                </div>
+                <ul className="mt-2 space-y-1 text-xs text-zinc-600">
+                  {committeeMembers.map((m) => (
+                    <li key={m.id}>{m.fullName ?? m.email}</li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
 
-      {canManageContent && (
-        <div className="rounded-xl border border-black/10 bg-white p-6">
-          <h2 className="font-semibold text-brand-black">Achievements</h2>
+        {canAssignMembers && (
+          <div className="mt-6 border-t border-black/5 pt-4">
+            <h3 className="text-sm font-semibold text-zinc-500">
+              Assignments
+            </h3>
+            <ul className="mt-2 divide-y divide-(--ui-line) text-sm">
+              {members.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <span className="text-brand-black">{m.fullName ?? m.email}</span>
+                  <SubCommitteeAssign
+                    userId={m.id}
+                    currentSubCommitteeId={m.subCommitteeId}
+                    subCommittees={allSubCommittees.map((sc) => ({ id: sc.id, name: sc.name }))}
+                  />
+                </li>
+              ))}
+              {members.length === 0 && (
+                <li className="py-2 text-zinc-500">No members to assign yet.</li>
+              )}
+            </ul>
+          </div>
+        )}
+      </div>
+{canViewRecords && (
+        <MemberRegister
+          note="The club record of every active member, kept by the General Secretary."
+          rows={register.map((r) => ({
+            id: r.id,
+            name: r.fullName ?? r.email,
+            email: r.email,
+            phone: r.phone,
+            membershipCategory: r.membershipCategory,
+            department: r.department,
+            levelYear: r.levelYear,
+            beltGrade: r.beltGrade,
+            subCommitteeName: r.subCommitteeName,
+          }))}
+        />
+      )}</>) },
+        ...(canManageContent ? [{ id: "content", label: "Website", panel: (<>{canManageContent && (
+        <div className="ui-card p-6">
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">Achievements</h2>
           <div className="mt-4">
             <AchievementForm />
           </div>
-          <ul className="mt-6 divide-y divide-black/5 text-sm">
+          <ul className="mt-6 divide-y divide-(--ui-line) text-sm">
             {allAchievements.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span>
@@ -614,8 +600,8 @@ export async function ExcoOfficeSection() {
       )}
 
       {canManageContent && (
-        <div className="rounded-xl border border-black/10 bg-white p-6">
-          <h2 className="font-semibold text-brand-black">Gallery</h2>
+        <div className="ui-card p-6">
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">Gallery</h2>
           <div className="mt-4">
             <GalleryForm />
           </div>
@@ -635,12 +621,12 @@ export async function ExcoOfficeSection() {
       )}
 
       {canManageContent && (
-        <div className="rounded-xl border border-black/10 bg-white p-6">
-          <h2 className="font-semibold text-brand-black">Insights / Blog</h2>
+        <div className="ui-card p-6">
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">Insights / Blog</h2>
           <div className="mt-4">
             <InsightForm />
           </div>
-          <ul className="mt-6 divide-y divide-black/5 text-sm">
+          <ul className="mt-6 divide-y divide-(--ui-line) text-sm">
             {allInsights.map((post) => (
               <li key={post.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span>
@@ -652,14 +638,13 @@ export async function ExcoOfficeSection() {
             {allInsights.length === 0 && <li className="py-2 text-zinc-500">No posts yet.</li>}
           </ul>
         </div>
-      )}
-
-      {canManageContactMessages && (
-        <div className="rounded-xl border border-black/10 bg-white p-6">
-          <h2 className="font-semibold text-brand-black">
+      )}</>) }] : []),
+        ...(canManageContactMessages ? [{ id: "messages", label: "Messages", count: unreadMessageCount, panel: (<>{canManageContactMessages && (
+        <div className="ui-card p-6">
+          <h2 className="text-lg font-semibold tracking-tight text-brand-black">
             Contact Messages {unreadMessageCount > 0 && `(${unreadMessageCount} unread)`}
           </h2>
-          <ul className="mt-4 divide-y divide-black/5">
+          <ul className="mt-4 divide-y divide-(--ui-line)">
             {allContactMessages.map((m) => (
               <ContactMessageRow key={m.id} message={m} />
             ))}
@@ -668,7 +653,17 @@ export async function ExcoOfficeSection() {
             )}
           </ul>
         </div>
-      )}
+      )}</>) }] : []),
+        { id: "committee", label: "Exco", panel: (<ExcoDirectory
+        rows={excoMembers.map((m) => ({
+          id: m.id,
+          name: m.fullName ?? m.email,
+          email: m.email,
+          position: m.position,
+        }))}
+        currentUserId={user.id}
+      />) },
+      ]} />
     </section>
   );
 }
