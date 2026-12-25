@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { users, memberProfiles, dues, gradingHistory } from "@/db/schema";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import {
+  awardChoices,
   gradingOptions,
   gradingStage,
   isPromoting,
@@ -141,10 +142,8 @@ export default async function GradingPanelPage({
       fromLabel: c.from ? rankLabelWithStripe(c.from) : c.fromRank,
       toLabel: c.from && c.to ? targetLabel(c.from, c.to) : c.toBelt,
       poomsae: c.promotion?.requiredPoomsae ?? [],
-      awardable: (c.promotion?.awardable ?? []).map((rank) => ({
-        id: rank.id,
-        label: rankLabelWithStripe(rank),
-      })),
+      awardChoices: c.promotion ? awardChoices(c.promotion.from).map((rank) => rank.id) : [],
+      onlyAward: c.promotion?.awardable.length === 1 ? c.promotion.awardable[0].id : null,
       externallyCertified: awarded?.externallyCertified ?? false,
       valid: c.promotion !== null,
       isDouble: c.promotion?.isDouble ?? false,
