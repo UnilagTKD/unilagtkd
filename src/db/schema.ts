@@ -604,6 +604,9 @@ export const dues = pgTable(
     paymentClaimedAt: timestamp("payment_claimed_at", { withTimezone: true }),
     paymentReference: varchar("payment_reference", { length: 150 }),
     paymentReceiptData: text("payment_receipt_data"),
+    // Set when an admin signed the receipt by typing their name rather than
+    // using an uploaded signature.
+    receiptSignedName: varchar("receipt_signed_name", { length: 255 }),
     paymentDeclinedAt: timestamp("payment_declined_at", { withTimezone: true }),
     paymentDeclinedBy: uuid("payment_declined_by").references(() => users.id),
     paymentDeclineReason: text("payment_decline_reason"),

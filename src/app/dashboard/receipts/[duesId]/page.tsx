@@ -102,6 +102,7 @@ export default async function ReceiptPage({
       paid: dues.paid,
       paidAt: dues.paidAt,
       receiptNo: dues.receiptNo,
+      receiptSignedName: dues.receiptSignedName,
       paymentReference: dues.paymentReference,
       memberName: memberProfiles.fullName,
       memberEmail: users.email,
@@ -271,7 +272,14 @@ export default async function ReceiptPage({
                 7.9 of the manual.&rdquo;
               </p>
               <div className="w-full flex-none text-center sm:w-56">
-                {row.signatureUrl ? (
+                {row.receiptSignedName ? (
+                  <div
+                    className="flex h-14 items-end justify-center pb-1 text-2xl italic leading-none text-black"
+                    style={{ fontFamily: "'Segoe Script', 'Brush Script MT', cursive" }}
+                  >
+                    {row.receiptSignedName}
+                  </div>
+                ) : row.signatureUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={row.signatureUrl}
@@ -283,7 +291,9 @@ export default async function ReceiptPage({
                 )}
                 <div className="border-b border-black" />
                 <div className="mt-1 text-[10px] font-bold uppercase tracking-wide" style={{ color: NAVY }}>
-                  {row.signatoryName
+                  {row.receiptSignedName
+                    ? `${row.receiptSignedName}, Admin`
+                    : row.signatoryName
                     ? `${row.signatoryName}, ${
                         row.signatoryPosition
                           ? EXCO_POSITION_SHORT_LABELS[row.signatoryPosition]

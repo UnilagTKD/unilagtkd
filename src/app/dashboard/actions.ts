@@ -1000,10 +1000,14 @@ export async function getReceiptDraft(duesId: string) {
     .where(eq(memberProfiles.userId, treasurer.id))
     .limit(1);
 
+  const hasSignature = Boolean(treasurerProfile?.signatureUrl);
   return {
     ...row,
     suggestedReceiptNo: row.receiptNo ?? (await nextReceiptNo()),
-    hasSignature: Boolean(treasurerProfile?.signatureUrl),
+    hasSignature,
+    // An admin without an uploaded signature signs by typing their name.
+    signsByName: treasurer.role === "admin" && !hasSignature,
+    signerNameSuggestion: treasurer.role === "admin" ? (treasurer.name ?? "") : "",
   };
 }
 
@@ -1019,7 +1023,7 @@ export async function getReceiptDraft(duesId: string) {
  * Refuses to re-issue against a charge that already carries a receipt, because
  * a receipt number is a permanent record and must not silently change.
  */
-async function issueReceiptCore(duesId: string, receiptNo?: string, claimVersion?: string | null) {
+async function issueReceiptCore(duesId: string, receiptNo?: string, claimVersion?: string | null, signedName?: string) {
   const user = await requireExcoPermission("dues:manage");
   validate(recordId, duesId);
   receiptNo = validate(receiptNumber, receiptNo);
@@ -1031,11 +1035,20 @@ async function issueReceiptCore(duesId: string, receiptNo?: string, claimVersion
     .where(eq(memberProfiles.userId, user.id))
     .limit(1);
 
+  // An admin signs by typing their name; everyone else needs a signature on file.
+  let typedName: string | null = null;
   if (!treasurerProfile?.signatureUrl) {
-    return {
-      ok: false as const,
-      error: "Add your signature in Settings before issuing a receipt.",
-    };
+    if (user.role !== "admin") {
+      return {
+        ok: false as const,
+        error: "Add your signature in Settings before issuing a receipt.",
+      };
+    }
+    const parsedName = z.string().trim().min(2, "Type your full name to sign this receipt.").max(120).safeParse(signedName ?? "");
+    if (!parsedName.success) {
+      return { ok: false as const, error: parsedName.error.issues[0]?.message ?? "Type your full name to sign this receipt." };
+    }
+    typedName = parsedName.data;
   }
 
   const [existing] = await db
@@ -1062,7 +1075,7 @@ async function issueReceiptCore(duesId: string, receiptNo?: string, claimVersion
 
   const [confirmed] = await db
     .update(dues)
-    .set({ paid: true, paidAt: existing.paidAt || new Date(), receiptNo: number, recordedBy: user.id })
+    .set({ paid: true, paidAt: existing.paidAt || new Date(), receiptNo: number, recordedBy: user.id, receiptSignedName: typedName })
     .where(and(eq(dues.id, duesId), eq(dues.paid, existing.paid), isNull(dues.receiptNo),
       eq(dues.paymentClaimed, existing.paymentClaimed),
       existing.paymentClaimedAt ? eq(dues.paymentClaimedAt, existing.paymentClaimedAt) : isNull(dues.paymentClaimedAt)))

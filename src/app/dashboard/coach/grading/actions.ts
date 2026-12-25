@@ -62,7 +62,7 @@ import {
   sheetForCandidate,
 } from "@/lib/grading-data";
 import { ActionError, check, toResult } from "@/lib/action-result";
-import { chargeGradingFee, voidGradingFee, type Tx } from "@/lib/grading-fee-charges";
+import { chargeGradingFee, gradingFeeParts, voidGradingFee, type Tx } from "@/lib/grading-fee-charges";
 import { lagosToday } from "@/lib/members";
 import { MEMBER_ROLES } from "@/lib/roles";
 import { sendExternalExaminerInviteEmail } from "@/lib/email";
@@ -446,16 +446,16 @@ export async function setGradingFee(gradingId: string, fee: string) {
       await tx.update(gradingEvents).set({ fee: parsed }).where(eq(gradingEvents.id, gradingId));
       if (parsed) {
         const entered = await tx
-          .select({ userId: gradingCandidates.userId, outcome: gradingCandidates.outcome })
+          .select({ userId: gradingCandidates.userId, outcome: gradingCandidates.outcome, fromRank: gradingCandidates.fromRank, toBelt: gradingCandidates.toBelt })
           .from(gradingCandidates)
           .where(eq(gradingCandidates.gradingId, gradingId));
         const charged = await tx
           .select({ userId: dues.userId })
           .from(dues)
           .where(eq(dues.gradingId, gradingId));
-        for (const { userId, outcome } of entered) {
+        for (const { userId, outcome, fromRank, toBelt } of entered) {
           if (outcome === "withdrawn" || charged.some((c) => c.userId === userId)) continue;
-          await chargeGradingFee(tx, { gradingId, title: grading.title, userId, amount: parsed });
+          await chargeGradingFee(tx, { gradingId, title: grading.title, userId, amount: parsed, parts: gradingFeeParts(fromRank, toBelt) });
         }
       }
       await record(tx, {
@@ -883,6 +883,7 @@ export async function registerGradingCandidate(data: Entry) {
         title: grading.title,
         userId: data.userId,
         amount: grading.fee,
+        parts: gradingFeeParts(entry.context.currentRank, entry.target),
       });
       return candidateId;
     });
@@ -1019,6 +1020,7 @@ async function acceptGradingRequestCore(data: {
       userId: request.userId,
       requestId: request.id,
       amount: amount ?? grading.fee,
+      parts: gradingFeeParts(prepared.context.currentRank, prepared.target),
     });
     await tx
       .update(gradingRequests)
@@ -1271,6 +1273,7 @@ export async function setCandidateAttendance(
             title: grading.title,
             userId: candidate.userId,
             amount: grading.fee,
+            parts: gradingFeeParts(candidate.fromRank, candidate.toBelt),
           });
         }
       }

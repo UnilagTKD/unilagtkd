@@ -17,6 +17,7 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [receiptNo, setReceiptNo] = useState("");
+  const [signedName, setSignedName] = useState("");
   const [declineReason, setDeclineReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +30,7 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
       const d = await getReceiptDraft(duesId);
       setDraft(d);
       setReceiptNo(d.suggestedReceiptNo);
+      setSignedName(d.signerNameSuggestion);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load this charge");
     } finally {
@@ -40,7 +42,7 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
     setBusy(true);
     setError(null);
     try {
-      const result = await issueReceipt(duesId, receiptNo, draft?.paymentClaimedAt ? new Date(draft.paymentClaimedAt).toISOString() : null);
+      const result = await issueReceipt(duesId, receiptNo, draft?.paymentClaimedAt ? new Date(draft.paymentClaimedAt).toISOString() : null, draft?.signsByName ? signedName : undefined);
       if (result.ok) { setIssued(result.receiptNo); setDraft(null); router.refresh(); }
       else setError(result.error);
     } catch (err) { setError(err instanceof Error ? err.message : "Could not issue receipt."); }
@@ -129,7 +131,23 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
         hand &mdash; it cannot be edited once issued.
       </p>
 
-      {!draft.hasSignature && (
+      {draft.signsByName && (
+        <label className="mt-3 block text-[11px] font-medium text-zinc-600">
+          Sign as (type your name)
+          <input
+            value={signedName}
+            onChange={(e) => setSignedName(e.target.value)}
+            maxLength={120}
+            autoComplete="name"
+            className="ui-field mt-1 w-full px-2 py-1 text-xs"
+          />
+          <span className="mt-1 block text-[10px] font-normal text-zinc-500">
+            Your name prints on the receipt as the signature, marked as signed by an admin.
+          </span>
+        </label>
+      )}
+
+      {!draft.hasSignature && !draft.signsByName && (
         <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
           You have no signature on file, so a receipt cannot be issued yet.{" "}
           <Link href="/dashboard/settings" className="font-semibold underline">
@@ -145,7 +163,7 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
         <HoldButton
           busy={busy}
           busyLabel="Issuing..."
-          disabled={!receiptNo.trim() || !draft.hasSignature}
+          disabled={!receiptNo.trim() || (!draft.hasSignature && !draft.signsByName) || (draft.signsByName && signedName.trim().length < 2)}
           onConfirm={confirm}
           className="ui-btn-primary px-3 py-1 text-xs"
         >

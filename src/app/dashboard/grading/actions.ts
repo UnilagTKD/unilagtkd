@@ -12,7 +12,7 @@ import { checkEligibility, beltById } from "@/lib/grading";
 import { getGradingWindow, loadEligibilityContext } from "@/lib/grading-data";
 import { recordId, reviewNote } from "@/lib/validation/actions";
 import { ActionError, check, toResult } from "@/lib/action-result";
-import { chargeGradingFee, voidGradingFee } from "@/lib/grading-fee-charges";
+import { chargeGradingFee, gradingFeeParts, voidGradingFee } from "@/lib/grading-fee-charges";
 import { lagosToday } from "@/lib/members";
 import { rateLimit } from "@/lib/shared-rate-limit";
 import { GRADING_APPLICATION_FEE } from "@/lib/grading-fees";
@@ -106,6 +106,7 @@ async function requestGradingCore(gradingId: string, targetBeltId: string, note?
       userId: user.id,
       requestId: request.id,
       amount: grading.fee ?? GRADING_APPLICATION_FEE,
+      parts: gradingFeeParts(context.currentRank, target),
     });
   });
 
