@@ -1,21 +1,22 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { HoldButton } from "@/components/portal/button";
 import { deleteAnnouncement } from "../actions";
 
 export function DeleteAnnouncementButton({ id }: { id: string }) {
   const router = useRouter();
 
   return (
-    <button
-      type="button"
-      onClick={async () => {
+    <HoldButton
+      onConfirm={async () => {
         await deleteAnnouncement(id);
         router.refresh();
       }}
-      className="text-xs font-medium text-brand-red hover:underline"
+      className="ui-btn-outline px-3 py-1.5 text-xs"
+      busyLabel="Deleting..."
     >
-      Delete
-    </button>
+      Hold to delete
+    </HoldButton>
   );
 }
