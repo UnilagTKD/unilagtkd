@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Field, inputClass } from "@/components/form/fields";
 import { createDuesCharge } from "../actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 // Kept in sync with the ALL_MEMBERS sentinel in ../actions.ts.
 const ALL_MEMBERS = "__all__";
@@ -64,7 +66,7 @@ export function DuesChargeForm({ students, existingDebt = false }: { students: {
           }}
           className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
-          {existingDebt ? "+ Allocate debt" : "+ New Dues Charge"}
+          <span aria-hidden className="ui-plus">+</span> {existingDebt ? "Allocate debt" : "New Dues Charge"}
         </button>
         {result && <p role="status" className="text-sm text-green-700">{result}</p>}
       </div>
@@ -72,9 +74,9 @@ export function DuesChargeForm({ students, existingDebt = false }: { students: {
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-3">
+    <form onSubmit={onSubmit} className="ui-open grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-3">
       <Field label="Member">
-        <select name="userId" required className={inputClass} defaultValue="">
+        <Select name="userId" required className={inputClass} defaultValue="">
           <option value="" disabled>
             Select
           </option>
@@ -84,7 +86,7 @@ export function DuesChargeForm({ students, existingDebt = false }: { students: {
               {s.name}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field label={existingDebt ? "Debt purpose / original semester" : "Period Label"}>
         <input name="periodLabel" maxLength={100} required placeholder="e.g. 2026 Reactivation" className={inputClass} />
@@ -95,13 +97,13 @@ export function DuesChargeForm({ students, existingDebt = false }: { students: {
       {result && <p role="status" className="text-xs font-medium text-green-700 sm:col-span-3">{result}</p>}
       {error && <p role="alert" className="text-xs font-medium text-brand-red sm:col-span-3">{error}</p>}
       <div className="flex gap-3 sm:col-span-3">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : existingDebt ? "Allocate debt" : "Add Charge"}
-        </button>
+        </Button>
         <button
           type="button"
           disabled={submitting}
