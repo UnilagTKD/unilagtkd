@@ -16,8 +16,8 @@ export async function SessionCheckInQr({
   const qrDataUrl = await QRCode.toDataURL(checkInUrl, { margin: 1, width: 220 });
 
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
-      <h2 className="font-semibold text-brand-black">Today&apos;s Check-In QR</h2>
+    <div className="ui-card p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-brand-black">Today&apos;s Check-In QR</h2>
       <p className="mt-1 text-xs text-zinc-500">
         {title} &mdash; members scan this to mark themselves present.
       </p>
@@ -28,7 +28,7 @@ export async function SessionCheckInQr({
           alt={`Check-in QR code for ${title}`}
           width={180}
           height={180}
-          className="rounded-lg border border-black/10"
+          className="rounded-xl border border-(--ui-line)"
         />
         <div className="text-xs text-zinc-500">
           <p>Or share this link directly:</p>
