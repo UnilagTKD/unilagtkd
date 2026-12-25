@@ -182,4 +182,24 @@
     .ui-tab:hover { color: var(--brand-blue); }
   }
   .ui-panel { animation: ui-panel 220ms var(--ui-ease-out); }
+
+  /* ---- Sidebar ---- */
+  .ui-nav-link {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.75rem;
+    color: #d5daff;
+    transition: color 160ms ease, transform 160ms var(--ui-ease-out);
+  }
+  .ui-nav-link:active { transform: scale(0.98); }
+  .ui-nav-link[data-active] { color: #fff; }
+  nav:not([data-ready]) > .ui-nav-group .ui-nav-link[data-active] { background: var(--brand-red); }
+  .ui-nav-link:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-nav-link:hover { color: #fff; }
+  }
 }
