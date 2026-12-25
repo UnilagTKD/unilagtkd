@@ -3,116 +3,138 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  beltById,
-  buildPromotion,
-  GRADING_CRITERIA,
-  GRADING_DECISIONS,
-  isGradingDecision,
+  bandLabel,
+  decideOutcome,
   isPromoting,
-  rankById,
-  MAX_CRITERION_SCORE,
+  computeResult,
   BEHAVIOURAL_CRITERIA,
+  GRADING_CRITERIA,
+  MAX_CRITERION_SCORE,
+  OPTIONAL_CRITERIA,
   OUTCOME_LABELS,
   OUTCOME_STYLES,
-  type CriterionScores,
+  PASS_PERCENTAGE,
   type BehaviouralScores,
-  type GradingDecision,
+  type Decision,
+  type CriterionScores,
   type GradingCriterionId,
 } from "@/lib/grading";
-import { saveCandidateScores, setCandidateAttendance, removeGradingCandidate } from "../actions";
+import { formatMark } from "@/lib/report-card";
+import { expectOk } from "@/lib/expect-ok";
+import { ApproverDecision, DecisionFields } from "./decision";
+import { ReasonButton } from "@/components/dashboard/reason-button";
+import {
+  allowUnpaidFee,
+  recordDanCertificate,
+  removeGradingCandidate,
+  reopenExaminerMarks,
+  saveCandidateScores,
+  setCandidateAttendance,
+} from "../actions";
 
-type Candidate = {
+export type PanelCandidate = {
   id: string;
   name: string;
   fromLabel: string;
   toLabel: string;
-  fromRankId: string;
-  toBeltId: string;
-  awardedRankId: string | null;
+  poomsae: string[];
+  awardable: { id: string; label: string }[];
+  externallyCertified: boolean;
+  valid: boolean;
   isDouble: boolean;
   outcome: string;
-  examinerNotes: string | null;
+  awardedRankId: string | null;
+  awardedLabel: string | null;
+  notes: string;
+  decision: Decision | null;
   overrideReason: string | null;
-  externalMarks: {
+  feeOwing: boolean;
+  feeNote: string | null;
+  certificateNo: string | null;
+  attendance: { label: string; suggested: number | null };
+  notExamined: string[];
+  scores: CriterionScores;
+  behaviouralScores: BehaviouralScores;
+  examinerMarks: {
+    id: string;
     examinerName: string;
-    examinerEmail: string;
     submittedAt: string;
     notes: string | null;
-    scores: Record<GradingCriterionId, number | null>;
+    locked: boolean;
+    scores: CriterionScores;
   }[];
-  scores: Record<GradingCriterionId, number | null>;
-  behaviouralScores: BehaviouralScores;
-  valid: boolean;
+  hasMarks: boolean;
+  isSelf: boolean;
 };
+
+const markInput = "ui-field w-16 px-2 py-1 text-sm text-zinc-900";
 
 export function CandidateScoring({
   candidate,
   readOnly,
+  published,
+  approving,
 }: {
-  candidate: Candidate;
+  candidate: PanelCandidate;
   readOnly: boolean;
+  published: boolean;
+  /** Results are waiting for this viewer, who may still change pass or fail. */
+  approving: boolean;
 }) {
   const router = useRouter();
-  const [scores, setScores] = useState<CriterionScores>(candidate.scores);
-  const [behaviouralScores, setBehaviouralScores] = useState<BehaviouralScores>(candidate.behaviouralScores);
-  const [notes, setNotes] = useState(candidate.examinerNotes ?? "");
-  const [outcome, setOutcome] = useState<GradingDecision>(
-    isGradingDecision(candidate.outcome) ? candidate.outcome : "pending"
-  );
-  const [award, setAward] = useState<string>(candidate.awardedRankId ?? "");
+  const [scores, setScores] = useState(candidate.scores);
+  const [behaviour, setBehaviour] = useState(candidate.behaviouralScores);
+  const [notExamined, setNotExamined] = useState(candidate.notExamined);
+  const [notes, setNotes] = useState(candidate.notes);
+  const [award, setAward] = useState(candidate.awardedRankId ?? "");
+  const [decision, setDecision] = useState(candidate.decision);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const from = rankById(candidate.fromRankId);
-  const to = beltById(candidate.toBeltId);
+  const sitting = candidate.outcome !== "absent" && candidate.outcome !== "withdrawn";
+  const locked = readOnly || candidate.isSelf;
+  const result = computeResult({
+    scores,
+    behaviouralScores: behaviour,
+    notExamined,
+    examinerScores: candidate.examinerMarks.map((mark) => mark.scores),
+  });
+  const outcome = result.band && decideOutcome(result.band, decision);
+  const meetsPassMark = result.band !== null && result.band !== "fail";
 
-  if (!candidate.valid || !from || !to) {
-    return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-        <div className="font-semibold">{candidate.name}</div>
-        <p className="mt-1 text-xs">
-          This entry refers to a rank or belt no longer on the club ladder
-          ({candidate.fromLabel} to {candidate.toLabel}) and cannot be marked. Remove it and
-          enter the candidate again.
-        </p>
-        {!readOnly && (
-          <button
-            type="button"
-            onClick={async () => {
-              await removeGradingCandidate(candidate.id);
-              router.refresh();
-            }}
-            className="mt-2 rounded-full border border-red-300 px-3 py-1.5 text-xs font-semibold text-red-700"
-          >
-            Remove
-          </button>
-        )}
-      </div>
-    );
+  function edited() {
+    setSaved(false);
   }
 
-  const promotion = buildPromotion(from, to);
-  const criteria = GRADING_CRITERIA;
-  const sitting = candidate.outcome !== "absent" && candidate.outcome !== "withdrawn";
-
-  async function run(fn: () => Promise<unknown>) {
+  async function save() {
     setBusy(true);
     setError(null);
     try {
-      await fn();
+      expectOk(
+        await saveCandidateScores({
+          candidateId: candidate.id,
+          scores,
+          behaviouralScores: behaviour,
+          notExamined,
+          decision,
+          examinerNotes: notes,
+          awardedRankId: award || null,
+        })
+      );
+      setSaved(true);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : "The marks could not be saved.");
     } finally {
       setBusy(false);
     }
   }
 
-  const shownOutcome = sitting ? outcome : candidate.outcome;
+  const readMark = (raw: string) => (raw === "" ? null : Number(raw));
 
   return (
-    <div className="rounded-lg border border-black/10 p-4">
+    <div className="rounded-xl border border-(--ui-line) p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -123,270 +145,374 @@ export function CandidateScoring({
               </span>
             )}
             <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium ${OUTCOME_STYLES[shownOutcome]}`}
+              className={`rounded-full px-2 py-0.5 text-xs font-medium ${OUTCOME_STYLES[candidate.outcome]}`}
             >
-              {OUTCOME_LABELS[shownOutcome]}
+              {OUTCOME_LABELS[candidate.outcome]}
             </span>
           </div>
           <div className="mt-1 text-xs text-zinc-500">
-            {candidate.fromLabel} &rarr; {candidate.toLabel}
+            {candidate.fromLabel} &rarr; {candidate.awardedLabel ?? candidate.toLabel}
           </div>
-          <div className="mt-0.5 text-xs text-zinc-500">
-            Poomsae: {promotion.requiredPoomsae.join(" + ") || "none"}
-            {to.externallyCertified && " · Dan rank, subject to Kukkiwon/NTF certification"}
-          </div>
-          <div className="mt-1 text-xs text-zinc-500">
-            Marks are recorded individually. The coach chooses the result; no total or
-            automatic pass/fail is calculated.
-          </div>
+          {candidate.poomsae.length > 0 && (
+            <div className="mt-0.5 text-xs text-zinc-500">Poomsae: {candidate.poomsae.join(" + ")}</div>
+          )}
         </div>
 
-        {!readOnly && (
-          <div className="flex flex-none flex-wrap gap-2">
+        {published && sitting && (
+          <a
+            href={`/dashboard/grading/report-card/${candidate.id}`}
+            className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs"
+          >
+            Report card (PDF)
+          </a>
+        )}
+        {!locked && (
+          <div className="flex flex-wrap gap-2">
             {sitting ? (
               <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => run(() => setCandidateAttendance(candidate.id, "absent"))}
-                  className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60"
-                >
-                  Absent
-                </button>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => run(() => setCandidateAttendance(candidate.id, "withdrawn"))}
-                  className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60"
-                >
-                  Withdraw
-                </button>
+                <ReasonButton
+                  label="Absent"
+                  prompt={`Set ${candidate.name} as absent? Their marks are kept but will not count.`}
+                  confirmLabel="Set as absent"
+                  needsText={false}
+                  action={() => setCandidateAttendance(candidate.id, "absent")}
+                />
+                <ReasonButton
+                  label="Withdraw"
+                  prompt={`Set ${candidate.name} as withdrawn? Their marks are kept, and an unpaid fee is cancelled.`}
+                  confirmLabel="Set as withdrawn"
+                  needsText={false}
+                  action={() => setCandidateAttendance(candidate.id, "withdrawn")}
+                />
               </>
             ) : (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => run(() => setCandidateAttendance(candidate.id, "reinstate"))}
-                className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60"
-              >
-                Reinstate
-              </button>
+              <ReasonButton
+                label="Reinstate"
+                prompt={`Put ${candidate.name} back in with the marks already on file?`}
+                confirmLabel="Reinstate"
+                needsText={false}
+                action={() => setCandidateAttendance(candidate.id, "reinstate")}
+              />
             )}
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => run(() => removeGradingCandidate(candidate.id))}
-              className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-500 hover:bg-zinc-50 disabled:opacity-60"
-            >
-              Remove
-            </button>
+            {!candidate.hasMarks && (
+              <ReasonButton
+                label="Remove"
+                prompt={`Remove ${candidate.name} from this grading? Use this only if they were entered by mistake.`}
+                confirmLabel="Remove"
+                needsText={false}
+                action={() => removeGradingCandidate(candidate.id)}
+              />
+            )}
           </div>
         )}
       </div>
 
+      {!candidate.valid && (
+        <p className="mt-3 rounded-md bg-red-50 p-2 text-xs text-red-800">
+          This entry refers to a promotion the belt ladder does not allow, so it cannot be marked.
+        </p>
+      )}
+      {candidate.isSelf && (
+        <p className="mt-3 rounded-md bg-blue-50 p-2 text-xs text-blue-900">
+          This is you. Another coach or admin has to enter your marks.
+        </p>
+      )}
       {candidate.overrideReason && (
         <p className="mt-3 rounded-md bg-yellow-50 p-2 text-xs text-yellow-900">
-          <span className="font-semibold">Eligibility note:</span>{" "}
+          <span className="font-semibold">Entered without meeting every requirement:</span>{" "}
           {candidate.overrideReason}
         </p>
       )}
-
-      <div className="mt-4 rounded-lg border border-brand-blue/20 bg-blue-50/40 p-3">
-        <h3 className="text-sm font-semibold text-brand-black">Coach behavioural assessment</h3>
-        <p className="mt-1 text-xs text-zinc-600">
-  Only coaches and administrators can record these behavioural marks.
-  External examiners do not see them.
-</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {BEHAVIOURAL_CRITERIA.map((criterion) => (
-            <label key={criterion.id} className="flex items-center justify-between gap-3 rounded border border-black/5 bg-white p-2 text-xs">
-              <span><span className="block font-medium text-brand-black">{criterion.label}</span><span className="text-zinc-500">{criterion.description}</span></span>
-              {readOnly ? <span className="font-semibold text-brand-black">{behaviouralScores[criterion.id] ?? "–"}/{MAX_CRITERION_SCORE}</span> : <input type="number" min={0} max={MAX_CRITERION_SCORE} step={1} value={behaviouralScores[criterion.id] ?? ""} onChange={(event) => setBehaviouralScores((current) => ({ ...current, [criterion.id]: event.target.value === "" ? null : Number(event.target.value) }))} className="w-16 rounded border border-zinc-300 px-2 py-1 text-sm" />}
-            </label>
-          ))}
+      {candidate.feeOwing && sitting && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-yellow-50 p-2 text-xs text-yellow-900">
+          {candidate.feeNote ? (
+            <span>Grading fee still owing, allowed: {candidate.feeNote}</span>
+          ) : (
+            <>
+              <span>The grading fee is not paid, so results cannot go out yet.</span>
+              {!locked && (
+                <ReasonButton
+                  label="Allow anyway"
+                  prompt="The fee stays on their account. Why can the result go out first?"
+                  confirmLabel="Allow"
+                  action={(reason) => allowUnpaidFee(candidate.id, reason)}
+                />
+              )}
+            </>
+          )}
         </div>
-      </div>
-
-      {(candidate.externalMarks ?? []).length > 0 && (
-        <div className="mt-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-blue-900">
-            External examiner marks (reference only)
-          </h3>
-          {(candidate.externalMarks ?? []).map((mark, index) => {
-            const scores = Object.entries(mark.scores ?? {}).filter(
-              ([, value]) => value !== null
-            );
-            return (
-              <div key={`${mark.examinerEmail}-${mark.submittedAt}-${index}`} className="mt-2">
-                <p className="text-xs font-medium text-blue-900">
-                  {mark.examinerName} ({mark.examinerEmail}) ·{" "}
-                  {new Date(mark.submittedAt).toLocaleString()}
-                </p>
-                <div className="mt-1 flex flex-wrap gap-1.5 text-xs text-blue-900">
-                  {scores.map(([id, value]) => (
-                    <span key={id} className="rounded bg-white/70 px-2 py-0.5">
-                      {GRADING_CRITERIA.find((criterion) => criterion.id === id)?.label ?? id}:{" "}
-                      {value}/{MAX_CRITERION_SCORE}
-                    </span>
-                  ))}
-                </div>
-                {mark.notes && <p className="mt-1 text-xs text-blue-900">{mark.notes}</p>}
-              </div>
-            );
-          })}
-          <p className="mt-2 text-xs text-blue-800">
-            The coach&apos;s marks and final result are recorded separately.
-          </p>
+      )}
+      {published && candidate.externallyCertified && candidate.awardedRankId && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md bg-blue-50 p-2 text-xs text-blue-900">
+          {candidate.certificateNo ? (
+            <span>Kukkiwon/NTF certificate: {candidate.certificateNo}</span>
+          ) : (
+            <>
+              <span>The black belt takes effect once the Kukkiwon/NTF certificate is recorded.</span>
+              {!candidate.isSelf && (
+                <ReasonButton
+                  label="Record certificate"
+                  prompt={`Certificate number for ${candidate.name}`}
+                  placeholder="Certificate number"
+                  confirmLabel="Record and promote"
+                  action={(number) => recordDanCertificate(candidate.id, number)}
+                />
+              )}
+            </>
+          )}
         </div>
       )}
 
       {!sitting ? (
         <p className="mt-3 text-xs text-zinc-500">
-          Marked {OUTCOME_LABELS[candidate.outcome].toLowerCase()}. No marks are recorded.
+          Set as {OUTCOME_LABELS[candidate.outcome].toLowerCase()}. No result is given.
         </p>
       ) : (
-        <>
-          <div className="mt-4 overflow-x-auto">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-brand-blue">Taekwondo examination report card · Technical</p>
-            <table className="w-full min-w-110 text-left text-sm">
-              <thead className="text-xs uppercase tracking-wide text-zinc-500">
-                <tr>
-                  <th className="py-2">Component</th>
-                  <th className="py-2 w-28">Mark /10</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-black/5">
-                {criteria.map((c) => {
-                  return (
-                    <tr key={c.id}>
-                      <td className="py-2">
-                        <div className="font-medium text-brand-black">{c.label}</div>
-                        <div className="text-xs text-zinc-500">{c.ko}</div>
-                      </td>
-                      <td className="py-2">
+        candidate.valid && (
+          <>
+            <div className="mt-4 grid gap-5 lg:grid-cols-2">
+              <section>
+                <h3 className="text-sm font-semibold text-brand-black">Technical</h3>
+                <ul className="mt-2 divide-y divide-(--ui-line)">
+                  {GRADING_CRITERIA.map((criterion, i) => {
+                    const skipped = notExamined.includes(criterion.id);
+                    const line = result.technical[i];
+                    return (
+                      <li key={criterion.id} className="flex items-center justify-between gap-3 py-2">
+                        <span className="text-sm">
+                          <span className="block font-medium text-brand-black">{criterion.label}</span>
+                          <span className="block text-xs text-zinc-500">{criterion.ko}</span>
+                          {OPTIONAL_CRITERIA.includes(criterion.id) && !locked && (
+                            <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-600">
+                              <input
+                                type="checkbox"
+                                checked={skipped}
+                                onChange={(event) => {
+                                  edited();
+                                  setNotExamined((current) =>
+                                    event.target.checked
+                                      ? [...current, criterion.id]
+                                      : current.filter((id) => id !== criterion.id)
+                                  );
+                                }}
+                              />
+                              Not examined
+                            </label>
+                          )}
+                        </span>
+                        <span className="flex flex-none items-center gap-2">
+                          {candidate.examinerMarks.length > 0 && line.aggregate !== null && (
+                            <span className="text-xs text-zinc-500">
+                              average {formatMark(line.aggregate)}
+                            </span>
+                          )}
+                          {skipped ? (
+                            <span className="text-xs text-zinc-500">Not examined</span>
+                          ) : locked ? (
+                            <span className="text-sm font-semibold">
+                              {scores[criterion.id] ?? "–"}/{MAX_CRITERION_SCORE}
+                            </span>
+                          ) : (
+                            <input
+                              type="number"
+                              min={0}
+                              max={MAX_CRITERION_SCORE}
+                              step={1}
+                              aria-label={`${criterion.label} mark for ${candidate.name}`}
+                              value={scores[criterion.id] ?? ""}
+                              onChange={(event) => {
+                                edited();
+                                const mark = readMark(event.target.value);
+                                setScores((current) => ({ ...current, [criterion.id]: mark }));
+                              }}
+                              className={markInput}
+                            />
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+
+              <section>
+                <h3 className="text-sm font-semibold text-brand-black">Behavioural</h3>
+                <ul className="mt-2 divide-y divide-(--ui-line)">
+                  {BEHAVIOURAL_CRITERIA.map((criterion) => (
+                    <li key={criterion.id} className="flex items-center justify-between gap-3 py-2">
+                      <span className="text-sm">
+                        <span className="block font-medium text-brand-black">{criterion.label}</span>
+                        <span className="block text-xs text-zinc-500">{criterion.description}</span>
+                        {criterion.id === "attendance" && (
+                          <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-600">
+                            Register: {candidate.attendance.label}
+                            {!locked && candidate.attendance.suggested !== null && (
+                              <button
+                                type="button"
+                                className="font-medium text-brand-red hover:underline"
+                                onClick={() => {
+                                  edited();
+                                  setBehaviour((current) => ({
+                                    ...current,
+                                    attendance: candidate.attendance.suggested,
+                                  }));
+                                }}
+                              >
+                                Use {candidate.attendance.suggested}
+                              </button>
+                            )}
+                          </span>
+                        )}
+                      </span>
+                      {locked ? (
+                        <span className="text-sm font-semibold">
+                          {behaviour[criterion.id] ?? "–"}/{MAX_CRITERION_SCORE}
+                        </span>
+                      ) : (
                         <input
                           type="number"
                           min={0}
                           max={MAX_CRITERION_SCORE}
                           step={1}
-                          disabled={readOnly || busy}
-                          value={scores[c.id] ?? ""}
-                          onChange={(e) => {
-                            const raw = e.target.value;
-                            setSaved(false);
-                            setScores((s) => ({
-                              ...s,
-                              [c.id]: raw === "" ? null : Number(raw),
-                            }));
+                          aria-label={`${criterion.label} mark for ${candidate.name}`}
+                          value={behaviour[criterion.id] ?? ""}
+                          onChange={(event) => {
+                            edited();
+                            const mark = readMark(event.target.value);
+                            setBehaviour((current) => ({ ...current, [criterion.id]: mark }));
                           }}
-                          className="w-20 rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-900 focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
+                          className={markInput}
                         />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {!readOnly && (
-            <>
-              <label className="mt-3 block">
-                <span className="text-xs font-medium text-zinc-700">Coach&apos;s result</span>
-                <select
-                  value={outcome}
-                  disabled={busy}
-                  onChange={(e) => {
-                    if (isGradingDecision(e.target.value)) {
-                      setOutcome(e.target.value);
-                      setSaved(false);
-                      if (!isPromoting(e.target.value)) setAward("");
-                    }
-                  }}
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
-                >
-                  {GRADING_DECISIONS.map((decision) => (
-                    <option key={decision} value={decision}>
-                      {OUTCOME_LABELS[decision]}
-                    </option>
+                      )}
+                    </li>
                   ))}
-                </select>
-              </label>
+                </ul>
+              </section>
+            </div>
 
-              {isPromoting(outcome) && (
+            {candidate.examinerMarks.length > 0 && (
+              <section className="mt-4 rounded-lg bg-zinc-50 p-3">
+                <h3 className="text-sm font-semibold text-brand-black">External examiners</h3>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  Each examiner&apos;s mark counts equally with the club&apos;s own.
+                </p>
+                {candidate.examinerMarks.map((mark) => (
+                  <div key={mark.id} className="mt-3 text-xs text-zinc-700">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium">
+                        {mark.examinerName}
+                        {mark.locked ? "" : " (reopened, waiting for new marks)"}
+                      </span>
+                      {!locked && mark.locked && (
+                        <ReasonButton
+                          label="Let them correct it"
+                          prompt={`Why should ${mark.examinerName} be able to change these marks?`}
+                          confirmLabel="Reopen marks"
+                          action={(reason) => reopenExaminerMarks(mark.id, reason)}
+                        />
+                      )}
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {GRADING_CRITERIA.filter((c) => mark.scores[c.id as GradingCriterionId] != null).map(
+                        (c) => (
+                          <span key={c.id} className="rounded bg-white px-2 py-0.5">
+                            {c.label}: {mark.scores[c.id]}
+                          </span>
+                        )
+                      )}
+                    </div>
+                    {mark.notes && <p className="mt-1">{mark.notes}</p>}
+                  </div>
+                ))}
+              </section>
+            )}
+
+            <div className="mt-4 rounded-lg bg-(--ui-tint) p-3" aria-live="polite">
+              {result.percentage === null ? (
+                <p className="text-sm text-zinc-600">
+                  {result.missing.length} mark{result.missing.length === 1 ? "" : "s"} still to enter.
+                </p>
+              ) : (
+                <p className="text-sm text-brand-black">
+                  <span className="text-lg font-semibold">{result.percentage}%</span>{" "}
+                  {bandLabel(result.band!)} · technical {formatMark(result.technicalTotal.aggregate)}/
+                  {result.technicalTotal.max}, behavioural{" "}
+                  {formatMark(result.behaviouralTotal.aggregate)}/{result.behaviouralTotal.max}
+                  {!meetsPassMark && ` · ${PASS_PERCENTAGE}% is needed to pass`}
+                  {outcome && (
+                    <span className="mt-1 block font-semibold">Result: {OUTCOME_LABELS[outcome]}</span>
+                  )}
+                </p>
+              )}
+            </div>
+
+            {!locked && (
+              <>
+                {result.band && (
+                  <DecisionFields
+                    band={result.band}
+                    decision={decision}
+                    onDecision={(next) => {
+                      edited();
+                      setDecision(next);
+                    }}
+                    award={award}
+                    onAward={(next) => {
+                      edited();
+                      setAward(next);
+                    }}
+                    awardable={outcome && isPromoting(outcome) ? candidate.awardable : []}
+                  />
+                )}
                 <label className="mt-3 block">
                   <span className="text-xs font-medium text-zinc-700">
-                    Grade awarded within {promotion.to.name} (required)
+                    Examiner&apos;s remarks (printed on the report card, about three lines)
                   </span>
-                  <select
-                    value={award}
-                    disabled={busy}
-                    onChange={(e) => {
-                      setAward(e.target.value);
-                      setSaved(false);
+                  <textarea
+                    rows={3}
+                    maxLength={5000}
+                    value={notes}
+                    onChange={(event) => {
+                      edited();
+                      setNotes(event.target.value);
                     }}
-                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
-                  >
-                    <option value="">Choose a grade...</option>
-                    {promotion.awardable.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.grade}
-                        {r.requiredPoomsae ? ` · ${r.requiredPoomsae}` : ""}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="What went well and what to work on next."
+                    className="ui-field mt-1 w-full px-3 py-2 text-sm text-zinc-900"
+                  />
                 </label>
-              )}
-
-              <label className="mt-3 block">
-                <span className="text-xs font-medium text-zinc-700">Examiner notes</span>
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => {
-                    setNotes(e.target.value);
-                    setSaved(false);
-                  }}
-                  placeholder="What to work on before the next grading."
-                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm text-zinc-900 focus:border-brand-red focus:outline-none focus:ring-1 focus:ring-brand-red"
-                />
-              </label>
-
-              <div className="mt-3 flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    run(async () => {
-                      await saveCandidateScores({
-                        candidateId: candidate.id,
-                        scores,
-                        behaviouralScores,
-                        outcome,
-                        examinerNotes: notes,
-                        awardedRankId: award || null,
-                      });
-                      setSaved(true);
-                    })
-                  }
-                  className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-                >
-                  {busy ? "Saving..." : "Save Marks & Result"}
-                </button>
-                {saved && <span className="text-sm text-green-600">Saved.</span>}
-              </div>
-            </>
-          )}
-
-          {readOnly && candidate.examinerNotes && (
-            <p className="mt-3 text-xs text-zinc-600">
-              <span className="font-semibold">Examiner notes:</span> {candidate.examinerNotes}
-            </p>
-          )}
-        </>
+                <div className="mt-3 flex items-center gap-3">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={save}
+                    className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+                  >
+                    {busy ? "Saving..." : "Save marks"}
+                  </button>
+                  {saved && <span className="text-sm text-green-700">Saved.</span>}
+                </div>
+              </>
+            )}
+            {approving && !candidate.isSelf && result.band && (
+              <ApproverDecision
+                key={`${candidate.decision}-${candidate.awardedRankId}-${candidate.notes}`}
+                candidate={candidate}
+                band={result.band}
+              />
+            )}
+            {locked && candidate.notes && (
+              <p className="mt-3 text-xs text-zinc-600">
+                <span className="font-semibold">Remarks:</span> {candidate.notes}
+              </p>
+            )}
+          </>
+        )
       )}
-
-      {error && <p className="mt-2 text-sm text-brand-red">{error}</p>}
+      {error && (
+        <p role="alert" className="mt-2 text-sm text-brand-red">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
