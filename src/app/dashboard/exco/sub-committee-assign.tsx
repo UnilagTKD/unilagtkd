@@ -35,7 +35,7 @@ export function SubCommitteeAssign({
             setSaving(false);
           }
         }}
-        className="rounded-md border border-zinc-300 px-2 py-1 text-xs"
+        className="ui-field px-2 py-1 text-xs"
       >
         <option value="">Unassigned</option>
         {subCommittees.map((sc) => (
