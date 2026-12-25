@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { expectOk } from "@/lib/expect-ok";
 import { createExternalExaminerInvite } from "../actions";
+import { CopyButton } from "@/components/copy-button";
+import { Button } from "@/components/portal/button";
 
 export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string }) {
   const router = useRouter();
@@ -17,14 +19,12 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copyMessage, setCopyMessage] = useState<string | null>(null);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError(null);
     setInvite(null);
-    setCopyMessage(null);
 
     try {
       const result = expectOk(
@@ -72,13 +72,13 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
           />
         </label>
         <div className="sm:col-span-2">
-          <button
+          <Button
             type="submit"
-            disabled={busy}
-            className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+            busy={busy}
+            className="ui-btn-primary px-4 py-2 text-sm"
           >
             {busy ? "Creating link..." : "Create and email link"}
-          </button>
+          </Button>
         </div>
       </form>
 
@@ -105,22 +105,8 @@ export function ExternalExaminerInviteForm({ gradingId }: { gradingId: string })
               onFocus={(event) => event.currentTarget.select()}
               className="min-w-0 flex-1 rounded-lg border border-blue-200 bg-white px-3 py-2 text-xs text-zinc-800"
             />
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(invite.inviteUrl);
-                  setCopyMessage("Link copied.");
-                } catch {
-                  setCopyMessage("Copy failed. Select the link and copy it manually.");
-                }
-              }}
-              className="rounded-lg border border-blue-300 bg-white px-3 py-2 text-xs font-medium text-blue-900"
-            >
-              Copy link
-            </button>
+            <CopyButton value={invite.inviteUrl} label="Copy link" />
           </div>
-          {copyMessage && <p className="mt-1 text-xs text-blue-900">{copyMessage}</p>}
         </div>
       )}
     </div>
