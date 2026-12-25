@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { expectOk } from "@/lib/expect-ok";
 import { acceptGradingRequest, declineGradingRequest } from "./actions";
 
 type OpenGrading = { id: string; title: string; fee: string | null };
@@ -13,6 +14,7 @@ export function GradingRequestRow({
   note,
   eligible,
   blockers,
+  requestedGradingId,
   openGradings,
 }: {
   requestId: string;
@@ -21,12 +23,14 @@ export function GradingRequestRow({
   note: string | null;
   eligible: boolean;
   blockers: string[];
+  requestedGradingId: string | null;
   openGradings: OpenGrading[];
 }) {
+  const first = openGradings.find((g) => g.id === requestedGradingId) ?? openGradings[0];
   const router = useRouter();
   const [mode, setMode] = useState<"idle" | "accept" | "decline">("idle");
-  const [gradingId, setGradingId] = useState(openGradings[0]?.id ?? "");
-  const [amount, setAmount] = useState(openGradings[0]?.fee ?? "");
+  const [gradingId, setGradingId] = useState(first?.id ?? "");
+  const [amount, setAmount] = useState(first?.fee ?? "");
   const [overrideReason, setOverrideReason] = useState("");
   const [declineNote, setDeclineNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -48,12 +52,14 @@ export function GradingRequestRow({
     setSubmitting(true);
     setError(null);
     try {
-      await acceptGradingRequest({
-        requestId,
-        gradingId,
-        overrideReason: overrideReason.trim() || undefined,
-        amount: amount.trim() || undefined,
-      });
+      expectOk(
+        await acceptGradingRequest({
+          requestId,
+          gradingId,
+          overrideReason: overrideReason.trim() || undefined,
+          amount: amount.trim() || undefined,
+        })
+      );
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not accept the request.");
@@ -66,7 +72,7 @@ export function GradingRequestRow({
     setSubmitting(true);
     setError(null);
     try {
-      await declineGradingRequest(requestId, declineNote.trim() || undefined);
+      expectOk(await declineGradingRequest(requestId, declineNote.trim() || undefined));
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not decline the request.");
@@ -79,7 +85,10 @@ export function GradingRequestRow({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div>
           <span className="font-medium text-brand-black">{studentName}</span>
-          <span className="ml-2 text-sm text-zinc-500">requesting {targetLabel}</span>
+          <span className="ml-2 text-sm text-zinc-500">
+            requesting {targetLabel}
+            {requestedGradingId && first?.id === requestedGradingId ? ` at ${first.title}` : ""}
+          </span>
         </div>
         {eligible ? (
           <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
@@ -107,14 +116,14 @@ export function GradingRequestRow({
           <button
             type="button"
             onClick={() => setMode("accept")}
-            className="rounded-full bg-brand-red px-3 py-1 text-xs font-semibold text-white hover:bg-brand-red-dark"
+            className="ui-btn ui-btn-primary px-3 py-1 text-xs"
           >
             Accept
           </button>
           <button
             type="button"
             onClick={() => setMode("decline")}
-            className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+            className="ui-btn ui-btn-quiet px-3 py-1 text-xs"
           >
             Decline
           </button>
@@ -131,7 +140,7 @@ export function GradingRequestRow({
             <select
               value={gradingId}
               onChange={(e) => onSelectGrading(e.target.value)}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-xs"
+              className="ui-field w-full px-3 py-1.5 text-xs"
             >
               {openGradings.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -149,8 +158,8 @@ export function GradingRequestRow({
                 step="0.01"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="Leave blank to use this grading's standard fee"
-                className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-xs"
+                placeholder="Leave blank to keep the fee already charged"
+                className="ui-field mt-1 w-full px-3 py-1.5 text-xs"
               />
             </label>
           )}
@@ -158,8 +167,10 @@ export function GradingRequestRow({
             <input
               value={overrideReason}
               onChange={(e) => setOverrideReason(e.target.value)}
+              required
+              minLength={5}
               placeholder="Reason for entering despite unmet requirements (required)"
-              className="w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-xs"
+              className="ui-field w-full px-3 py-1.5 text-xs"
             />
           )}
           {error && <p className="text-xs text-brand-red">{error}</p>}
@@ -167,14 +178,14 @@ export function GradingRequestRow({
             <button
               type="submit"
               disabled={submitting || openGradings.length === 0}
-              className="rounded-full bg-brand-red px-3 py-1 text-xs font-semibold text-white disabled:opacity-60"
+              className="ui-btn ui-btn-primary px-3 py-1 text-xs"
             >
               {submitting ? "..." : "Confirm Accept"}
             </button>
             <button
               type="button"
               onClick={() => setMode("idle")}
-              className="rounded-full border border-zinc-300 px-3 py-1 text-xs text-zinc-700"
+              className="ui-btn ui-btn-quiet px-3 py-1 text-xs"
             >
               Cancel
             </button>
@@ -188,21 +199,21 @@ export function GradingRequestRow({
             value={declineNote}
             onChange={(e) => setDeclineNote(e.target.value)}
             placeholder="Reason (optional, shown to the member)"
-            className="w-full rounded-lg border border-zinc-300 px-3 py-1.5 text-xs"
+            className="ui-field w-full px-3 py-1.5 text-xs"
           />
           {error && <p className="text-xs text-brand-red">{error}</p>}
           <div className="flex gap-2">
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-full border border-brand-red px-3 py-1 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
+              className="ui-btn ui-btn-outline px-3 py-1 text-xs"
             >
               {submitting ? "..." : "Confirm Decline"}
             </button>
             <button
               type="button"
               onClick={() => setMode("idle")}
-              className="rounded-full border border-zinc-300 px-3 py-1 text-xs text-zinc-700"
+              className="ui-btn ui-btn-quiet px-3 py-1 text-xs"
             >
               Cancel
             </button>
