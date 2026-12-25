@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { expectOk } from "@/lib/expect-ok";
 import { setGradingFee } from "../actions";
+import { Button } from "@/components/portal/button";
 
 export function GradingFeeControl({
   gradingId,
@@ -72,14 +73,14 @@ export function GradingFeeControl({
           placeholder="Blank clears the fee"
           className="ui-field w-40 px-3 py-1.5 text-sm"
         />
-        <button
+        <Button
           type="button"
-          disabled={saving}
+          busy={saving}
           onClick={save}
-          className="ui-btn ui-btn-primary px-4 py-1.5 text-xs"
+          className="ui-btn-primary px-4 py-1.5 text-xs"
         >
           {saving ? "Saving..." : "Save"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => {
