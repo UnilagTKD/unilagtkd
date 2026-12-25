@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Field, inputClass } from "@/components/form/fields";
 import { expectOk } from "@/lib/expect-ok";
 import { registerGradingCandidate } from "../actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 type Option = {
   targetBeltId: string;
@@ -85,7 +87,7 @@ export function AddCandidateForm({
     <form onSubmit={submit} className="mt-4 space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Member">
-          <select
+          <Select
             value={memberId}
             onChange={(e) => pickMember(e.target.value)}
             className={inputClass}
@@ -96,11 +98,11 @@ export function AddCandidateForm({
                 {m.name} ({m.currentRank})
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
 
         <Field label="Grading to">
-          <select
+          <Select
             value={targetBeltId}
             onChange={(e) => {
               setTargetBeltId(e.target.value);
@@ -120,7 +122,7 @@ export function AddCandidateForm({
             ) : (
               <option value="">Select a member first</option>
             )}
-          </select>
+          </Select>
         </Field>
       </div>
 
@@ -166,13 +168,13 @@ export function AddCandidateForm({
 
       {error && <p className="text-sm text-brand-red">{error}</p>}
 
-      <button
+      <Button busy={submitting}
         type="submit"
         disabled={submitting || !memberId || !targetBeltId}
-        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+        className="ui-btn-primary px-4 py-2 text-sm"
       >
         {submitting ? "Entering..." : "Enter Candidate"}
-      </button>
+      </Button>
     </form>
   );
 }
