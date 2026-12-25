@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { uploadImage } from "@/app/upload-actions";
 import { IMAGE_MIME_TYPES, MAX_IMAGE_BYTES, isRasterImage } from "@/lib/validation/image";
+import { Button } from "@/components/portal/button";
 
 export function PhotoUpload({
   value,
@@ -102,14 +103,14 @@ export function PhotoUpload({
           }}
           className="hidden"
         />
-        <button
+        <Button
           type="button"
-          disabled={uploading}
+          busy={uploading}
           onClick={() => inputRef.current?.click()}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60"
+          className="border border-zinc-300 bg-white border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
         >
           {uploading ? "Uploading..." : value ? `Change ${itemLabel}` : `Choose ${itemLabel}`}
-        </button>
+        </Button>
         <p className="mt-1 text-xs text-zinc-500">{helpText}</p>
         {(localError || error) && (
           <p className="mt-1 text-xs text-brand-red">{localError || error}</p>
