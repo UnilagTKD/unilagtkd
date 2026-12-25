@@ -384,6 +384,11 @@ export const gradingEvents = pgTable("grading_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   publishedBy: uuid("published_by").references(() => users.id),
   publishedAt: timestamp("published_at", { withTimezone: true }),
+
+  // Set when marking is finished and sent for approval. Someone other than
+  // `submittedBy` has to publish. Marks are locked while it is set.
+  submittedBy: uuid("submitted_by").references(() => users.id),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
 }, () => [serverOnlyPolicy()]).enableRLS();
 
 export const gradingExaminerInvites = pgTable(
