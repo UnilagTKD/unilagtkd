@@ -36,6 +36,8 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "images.unsplash.com" },
     ],
   },
+  // The report card route reads the blank form from disk at run time.
+  outputFileTracingIncludes: { "/dashboard/grading/report-card/*": ["./assets/report-card-template.pdf"] },
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
   async headers() {
     return [
