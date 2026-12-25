@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { reportPayment } from "@/app/dashboard/actions";
 import { PaymentReceiptUpload } from "./payment-receipt-upload";
+import { Button } from "@/components/portal/button";
 
 export function ReportPaymentButton() {
   const router = useRouter();
@@ -47,7 +48,7 @@ export function ReportPaymentButton() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="rounded-xl border border-(--ui-line) bg-zinc-50 p-4">
+    <form onSubmit={onSubmit} className="ui-open rounded-xl border border-(--ui-line) bg-zinc-50 p-4">
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="text-xs font-medium text-zinc-600 sm:col-span-2">
           What was this for?
@@ -85,13 +86,13 @@ export function ReportPaymentButton() {
       {error && <p className="mt-2 text-xs text-brand-red">{error}</p>}
 
       <div className="mt-3 flex gap-3">
-        <button
+        <Button
           type="submit"
-          disabled={saving}
-          className="ui-btn ui-btn-primary px-4 py-1.5 text-xs"
+          busy={saving}
+          className="ui-btn-primary px-4 py-1.5 text-xs"
         >
           {saving ? "Submitting..." : "Submit for confirmation"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setOpen(false)}
