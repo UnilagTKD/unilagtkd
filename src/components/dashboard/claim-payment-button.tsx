@@ -18,7 +18,7 @@ export function ClaimPaymentButton({ duesId }: { duesId: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-full border border-brand-red px-3 py-1 text-xs font-semibold text-brand-red hover:bg-brand-red hover:text-white"
+        className="ui-btn ui-btn-outline px-3 py-1 text-xs"
       >
         Verify Payment
       </button>
@@ -43,14 +43,14 @@ export function ClaimPaymentButton({ duesId }: { duesId: string }) {
         value={reference}
         onChange={(e) => setReference(e.target.value)}
         placeholder="Transfer reference (optional)"
-        className="w-40 rounded-full border border-zinc-300 px-3 py-1 text-xs focus:border-brand-red focus:outline-none"
+        className="w-40 ui-field px-3 py-1 text-xs"
       />
       <PaymentReceiptUpload value={receipt} onChange={setReceipt} />
       {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
       <button
         type="submit"
         disabled={saving}
-        className="rounded-full bg-brand-red px-3 py-1 text-xs font-semibold text-white disabled:opacity-60"
+        className="ui-btn ui-btn-primary px-3 py-1 text-xs"
       >
         {saving ? "..." : "Verify"}
       </button>
