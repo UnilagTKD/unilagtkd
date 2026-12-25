@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { expectOk } from "@/lib/expect-ok";
 import { acceptGradingRequest, declineGradingRequest } from "./actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 type OpenGrading = { id: string; title: string; fee: string | null };
 
@@ -131,13 +133,14 @@ export function GradingRequestRow({
       )}
 
       {mode === "accept" && (
-        <form onSubmit={onAccept} className="mt-3 space-y-2 rounded-lg bg-zinc-50 p-3">
+        <form onSubmit={onAccept} className="ui-open mt-3 space-y-2 rounded-lg bg-zinc-50 p-3">
           {openGradings.length === 0 ? (
             <p className="text-xs text-brand-red">
               No open grading to enter them into &mdash; create one above first.
             </p>
           ) : (
-            <select
+            <Select
+              aria-label="Grading to enter them into"
               value={gradingId}
               onChange={(e) => onSelectGrading(e.target.value)}
               className="ui-field w-full px-3 py-1.5 text-xs"
@@ -147,7 +150,7 @@ export function GradingRequestRow({
                   {g.title}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           {openGradings.length > 0 && (
             <label className="block text-xs font-medium text-zinc-600">
@@ -175,13 +178,13 @@ export function GradingRequestRow({
           )}
           {error && <p className="text-xs text-brand-red">{error}</p>}
           <div className="flex gap-2">
-            <button
+            <Button busy={submitting}
               type="submit"
               disabled={submitting || openGradings.length === 0}
-              className="ui-btn ui-btn-primary px-3 py-1 text-xs"
+              className="ui-btn-primary px-3 py-1 text-xs"
             >
               {submitting ? "..." : "Confirm Accept"}
-            </button>
+            </Button>
             <button
               type="button"
               onClick={() => setMode("idle")}
@@ -194,7 +197,7 @@ export function GradingRequestRow({
       )}
 
       {mode === "decline" && (
-        <form onSubmit={onDecline} className="mt-3 space-y-2 rounded-lg bg-zinc-50 p-3">
+        <form onSubmit={onDecline} className="ui-open mt-3 space-y-2 rounded-lg bg-zinc-50 p-3">
           <input
             value={declineNote}
             onChange={(e) => setDeclineNote(e.target.value)}
@@ -203,13 +206,13 @@ export function GradingRequestRow({
           />
           {error && <p className="text-xs text-brand-red">{error}</p>}
           <div className="flex gap-2">
-            <button
+            <Button
               type="submit"
-              disabled={submitting}
-              className="ui-btn ui-btn-outline px-3 py-1 text-xs"
+              busy={submitting}
+              className="ui-btn-outline px-3 py-1 text-xs"
             >
               {submitting ? "..." : "Confirm Decline"}
-            </button>
+            </Button>
             <button
               type="button"
               onClick={() => setMode("idle")}
