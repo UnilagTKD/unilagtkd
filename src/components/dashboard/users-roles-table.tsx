@@ -38,8 +38,8 @@ export function UsersRolesTable({
   const positionCounts: Partial<Record<ExcoPosition, number>> = {};
   for (const row of rows) if (row.excoPosition) positionCounts[row.excoPosition] = (positionCounts[row.excoPosition] ?? 0) + 1;
   return (
-    <div className="rounded-xl border border-black/10 bg-white p-6">
-      <h2 className="font-semibold text-brand-black">Users &amp; Roles ({rows.length})</h2>
+    <div className="ui-card p-6">
+      <h2 className="text-lg font-semibold tracking-tight text-brand-black">Users &amp; Roles ({rows.length})</h2>
       <p className="mt-1 text-xs text-zinc-500">
         Appointments take effect immediately. You cannot change your own role or account status.
       </p>
@@ -49,7 +49,7 @@ export function UsersRolesTable({
         {rows.map((u) => {
           const isSelf = u.id === currentUserId;
           return (
-            <div key={u.id} className="rounded-lg border border-black/10 p-3 text-sm">
+            <div key={u.id} className="rounded-xl border border-(--ui-line) p-3 text-sm">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 truncate font-medium text-brand-black">
@@ -74,13 +74,13 @@ export function UsersRolesTable({
                 <>
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <div>
-                      <div className="text-[10px] uppercase tracking-wide text-zinc-400">Role</div>
+                      <div className="text-[10px] text-zinc-500">Role</div>
                       <div className="mt-1 [&>select]:w-full">
                         <UserRoleSelect userId={u.id} currentRole={u.role} />
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] uppercase tracking-wide text-zinc-400">
+                      <div className="text-[10px] text-zinc-500">
                         Exco Office
                       </div>
                       <div className="mt-1 [&>select]:w-full">
@@ -109,7 +109,7 @@ export function UsersRolesTable({
       {/* Desktop / tablet: table. */}
       <div className="mt-4 hidden overflow-x-auto sm:block">
         <table className="w-full min-w-[560px] text-left text-sm">
-          <thead className="text-xs uppercase tracking-wide text-zinc-500">
+          <thead className="text-sm text-zinc-600">
             <tr>
               <th className="py-2">Name</th>
               <th className="py-2">Email</th>
@@ -119,7 +119,7 @@ export function UsersRolesTable({
               <th className="py-2" />
             </tr>
           </thead>
-          <tbody className="divide-y divide-black/5">
+          <tbody className="divide-y divide-(--ui-line)">
             {rows.map((u) => {
               const isSelf = u.id === currentUserId;
               return (
@@ -142,7 +142,7 @@ export function UsersRolesTable({
                       <td className="py-2">
                         <StatusBadge status={u.status} />
                       </td>
-                      <td className="py-2 text-xs text-zinc-400">Confirmation only</td>
+                      <td className="py-2 text-xs text-zinc-500">Confirmation only</td>
                     </>
                   ) : (
                     <>
