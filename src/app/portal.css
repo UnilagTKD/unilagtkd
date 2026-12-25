@@ -84,4 +84,34 @@
     box-shadow: 0 0 0 3px rgb(22 32 158 / 0.14);
   }
   .ui-field:disabled { background-color: #f3f4fa; color: #6b6e85; }
+
+  /* ---- Squash switch: a real checkbox, so labels, forms and keys just work ---- */
+  .ui-switch {
+    position: relative;
+    flex: none;
+    appearance: none;
+    width: 3rem;
+    height: 1.75rem;
+    border-radius: 999px;
+    background: #b9bdd3;
+    cursor: pointer;
+    transition: background-color 200ms ease;
+  }
+  .ui-switch::before {
+    content: "";
+    position: absolute;
+    top: 0.1875rem;
+    left: 0.1875rem;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(10 18 104 / 0.35);
+    transform-origin: left center;
+    transition: translate 480ms var(--ui-spring), scale 200ms var(--ui-ease-out);
+  }
+  .ui-switch:checked { background: var(--brand-blue); }
+  .ui-switch:checked::before { translate: 1.25rem 0; transform-origin: right center; }
+  .ui-switch:active:not(:disabled)::before { scale: 1.28 0.86; }
+  .ui-switch:disabled { cursor: not-allowed; opacity: 0.55; }
 }
