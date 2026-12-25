@@ -47,3 +47,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# mock data and local test helpers: never pushed
+/src/db/seed.ts
+/scripts/live-check.mjs
+/mock-data/
+/test-data/
