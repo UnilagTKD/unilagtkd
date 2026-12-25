@@ -23,6 +23,7 @@ import {
   beltById,
   beltPoomsae,
   awardableRanks,
+  awardChoices,
   BELTS,
   RANKS,
   rankById,
@@ -108,6 +109,10 @@ check("stripe grading time = 3 months", stripe.minMonthsRequired, 3);
 check("stripe target label", targetLabel(rank("8th-geup"), belt("yellow")), "Senior Yellow Belt (white stripe)");
 check("senior moves colour after its own 3 months", buildPromotion(rank("7th-geup"), belt("blue")).minMonthsRequired, 3);
 check("junior needs the full 6 to move colour", buildPromotion(rank("8th-geup"), belt("blue")).minMonthsRequired, 6);
+check("White may be awarded any geup, no Dan", awardChoices(rank("10th-geup")).map((r) => r.id), ["8th-geup", "7th-geup", "6th-geup", "5th-geup", "4th-geup", "3rd-geup", "2nd-geup", "1st-geup"]);
+check("Red may be awarded up to 1st Dan", awardChoices(rank("2nd-geup")).map((r) => r.id), ["1st-geup", "1st-dan"]);
+check("Dan goes up one at a time", awardChoices(rank("1st-dan")).map((r) => r.id), ["2nd-dan"]);
+check("nothing above 9th Dan", awardChoices(rank("9th-dan")).length, 0);
 check("Dan holder grades to the next Dan", buildPromotion(rank("1st-dan"), belt("black")).awardable.map((r) => r.id), ["2nd-dan"]);
 check("no double into Black", canPromoteTo(rank("3rd-geup"), belt("black")), false);
 check("single into Black is fine", canPromoteTo(rank("1st-geup"), belt("black")), true);
