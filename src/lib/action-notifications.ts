@@ -52,7 +52,10 @@ export async function afterAccountAction(name: string, args: unknown[], result: 
       const [event] = await db.select().from(gradingEvents).where(eq(gradingEvents.id, id));
       if (event?.status !== "published") return;
       const candidates = await db.select().from(gradingCandidates).where(eq(gradingCandidates.gradingId, id));
-      for (const candidate of candidates) await owner(candidate.userId, `grading-result:${id}`, "Grading results published", `Results for ${event.title} are available. Sign in to view your result and belt record.`, "/dashboard/grading");
+      for (const candidate of candidates) await owner(candidate.userId, `grading-result:${id}:${event.publishedAt?.toISOString()}`, "Grading results published", `Results for ${event.title} are available. Sign in to view and download your report card.`, "/dashboard/grading");
+    } else if (name === "submitGradingForApproval") {
+      const [event] = await db.select().from(gradingEvents).where(eq(gradingEvents.id, id));
+      if (event?.submittedAt) await notifyReviewers(["coach", "admin"], `grading-approval:${id}:${event.submittedAt.toISOString()}`, "Grading results need approval", `Marking for ${event.title} is finished. Check the results and publish them.`, `/dashboard/coach/grading/${id}`, actorId);
     } else if (["submitApplication", "submitLeaveRequest", "updateOwnProfile", "requestGrading", "reportPayment", "claimDuesPayment", "submitContactMessage"].includes(name)) {
       const eventKey = `${name}:${randomUUID()}`;
       if (name === "submitContactMessage") await notifyReviewers(["admin", "coach"], eventKey, "Contact message received", "A new website contact message is available in your inbox.", "/dashboard/messages", actorId);
@@ -63,7 +66,8 @@ export async function afterAccountAction(name: string, args: unknown[], result: 
         const [application] = await db.select({ email: applications.email }).from(applications).where(eq(applications.id, submitted.applicationId));
         if (application) await sendNotificationEmail(application.email, "Membership application received", "Your application and semester payment receipt have been received. Payment verification by admin or treasurer is followed by admin approval. Keep this private tracking link to check progress or replace a declined receipt. The link expires in 30 days.", new URL(submitted.trackingLink, await getBaseUrl()).href, `notification/admission-received/${submitted.applicationId}`);
       }
-      if (name === "submitLeaveRequest") await notifyReviewers(["coach"], eventKey, "Leave request received", "A member has submitted a leave request for review.", "/dashboard/coach", actorId);
+      if (name === "submitLeaveRequest") await notifyReviewers(["coach"], eventKey, "Leave request received", "A member has submitted a leave request for review.", "/dashboard/coach#leave-requests", actorId);
+      if (name === "submitLeaveRequest") await notifyReviewers(["admin"], eventKey, "Leave request received", "A member has submitted a leave request for review.", "/dashboard/exco#leave-requests", actorId);
       if (name === "updateOwnProfile") {
         const reviewers = await db.select({ id: users.id, role: users.role, position: users.excoPosition })
           .from(users).where(and(eq(users.status, "active"), inArray(users.role, ["admin", "coach", "exco"])));
@@ -73,7 +77,7 @@ export async function afterAccountAction(name: string, args: unknown[], result: 
           }
         }
       }
-      if (name === "requestGrading") await notifyReviewers(["coach"], eventKey, "Grading request received", "A new grading request is awaiting review.", "/dashboard/coach/grading", actorId);
+      if (name === "requestGrading") await notifyReviewers(["coach", "admin"], eventKey, "Grading request received", "A new grading request is awaiting review.", "/dashboard/coach/grading", actorId);
       if (name === "reportPayment" || name === "claimDuesPayment") await notifyReviewers(["exco", "admin"], eventKey, "Payment claim received", "A member has submitted a payment claim. Verify the transfer before confirming it.", "/dashboard/exco", actorId, true);
     }
   } catch { securityLog("action_notification_failed"); }
