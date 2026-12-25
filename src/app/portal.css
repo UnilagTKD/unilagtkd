@@ -93,6 +93,29 @@
   /* A form that a button reveals eases down from where the button was. */
   .ui-open { animation: ui-open 280ms var(--ui-ease-out); transform-origin: top; }
 
+  /* ---- Hold to confirm ---- */
+  .ui-hold {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  .ui-hold-fill {
+    position: absolute;
+    inset: 0;
+    background: currentColor;
+    opacity: 0.26;
+    clip-path: inset(0 100% 0 0);
+    transition: clip-path 200ms var(--ui-ease-out);
+  }
+  .ui-hold[data-state="holding"] .ui-hold-fill {
+    clip-path: inset(0);
+    transition: clip-path var(--hold) linear;
+  }
+  .ui-hold[data-state="early"] { animation: ui-nudge 320ms var(--ui-ease-out); }
+  .ui-hold-face { position: relative; display: grid; place-items: center; }
+  .ui-hold-face > * { grid-area: 1 / 1; white-space: nowrap; }
   .ui-btn-primary { background: var(--brand-red); color: #fff; }
   .ui-btn-quiet { border-color: #c9cce0; background: #fff; color: #34374f; }
   .ui-btn-outline { border-color: var(--brand-red); background: #fff; color: var(--brand-red); }
