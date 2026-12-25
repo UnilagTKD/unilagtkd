@@ -20,7 +20,7 @@ export function EndSessionButton({ sessionId }: { sessionId: string }) {
         setEnding(false);
         router.refresh();
       }}
-      className="rounded-full border border-brand-red px-5 py-2 text-sm font-semibold text-brand-red hover:bg-brand-red hover:text-white disabled:opacity-60"
+      className="ui-btn ui-btn-outline px-5 py-2 text-sm"
     >
       {ending ? "Ending..." : "End Session"}
     </button>
