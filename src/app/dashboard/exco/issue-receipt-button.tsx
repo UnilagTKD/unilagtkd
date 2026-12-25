@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getReceiptDraft, issueReceipt, declinePaymentClaim } from "../actions";
+import { Button, HoldButton } from "@/components/portal/button";
 
 type Draft = Awaited<ReturnType<typeof getReceiptDraft>>;
 
@@ -63,14 +64,14 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
   if (!draft) {
     return (
       <span className="flex flex-wrap items-center gap-2">
-        <button
+        <Button
           type="button"
-          disabled={busy}
+          busy={busy}
           onClick={open}
-          className="ui-btn ui-btn-primary px-3 py-0.5 text-xs"
+          className="ui-btn-primary px-3 py-0.5 text-xs"
         >
           {busy ? "Opening..." : "Review payment"}
-        </button>
+        </Button>
         {error && <span className="text-xs text-brand-red">{error}</span>}
       </span>
     );
@@ -141,14 +142,15 @@ export function IssueReceiptButton({ duesId }: { duesId: string }) {
       {error && <p className="mt-2 text-xs text-brand-red">{error}</p>}
 
       <div className="mt-3 flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={busy || !receiptNo.trim() || !draft.hasSignature}
-          onClick={confirm}
-          className="ui-btn ui-btn-primary px-3 py-1 text-xs"
+        <HoldButton
+          busy={busy}
+          busyLabel="Issuing..."
+          disabled={!receiptNo.trim() || !draft.hasSignature}
+          onConfirm={confirm}
+          className="ui-btn-primary px-3 py-1 text-xs"
         >
-          {busy ? "Issuing..." : draft.paid ? "Issue receipt" : "Confirm & issue"}
-        </button>
+          {draft.paid ? "Hold to issue receipt" : "Hold to confirm and issue"}
+        </HoldButton>
         <button
           type="button"
           onClick={() => {
