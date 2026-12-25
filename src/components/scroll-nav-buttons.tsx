@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 const NEAR_TOP_THRESHOLD = 200;
@@ -8,6 +9,7 @@ const NEAR_TOP_THRESHOLD = 200;
     back up once the page has moved past that point. */
 export function ScrollNavButtons() {
   const [nearTop, setNearTop] = useState(true);
+  const inPortal = usePathname().startsWith("/dashboard");
 
   useEffect(() => {
     function onScroll() {
@@ -18,6 +20,8 @@ export function ScrollNavButtons() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // The portal has its own bottom bar on phones.
+  if (inPortal) return null;
   return (
     <div className="fixed bottom-4 right-4 z-40 sm:hidden print:hidden">
       <button
