@@ -25,6 +25,7 @@ import { GradingFees } from "@/components/dashboard/grading-fees";
 import { lagosToday } from "@/lib/members";
 import { RequestGradingButton } from "./request-grading-button";
 import { WithdrawRequestButton } from "./withdraw-request-button";
+import { DownloadMark } from "@/components/portal/button";
 
 export default async function MemberGradingPage() {
   const user = await requireRole([...MEMBER_PAGE_ROLES]);
@@ -444,7 +445,7 @@ export default async function MemberGradingPage() {
                       href={`/dashboard/grading/report-card/${h.id}`}
                       className="ui-btn ui-btn-primary mb-5 inline-flex px-4 py-2.5 text-sm"
                     >
-                      Download report card (PDF)
+                      <DownloadMark /> Download report card (PDF)
                     </a>
                     <ReportCard sheet={sheet} />
                   </div>
