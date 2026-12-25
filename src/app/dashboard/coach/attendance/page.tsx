@@ -21,7 +21,7 @@ function statusFor(pct: number | null) {
   return "Below threshold";
 }
 export default async function CoachAttendanceDashboardPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
-  await requireRole(["coach"]);
+  await requireRole(["coach", "admin"]);
   const { period: slug } = await searchParams;
   const id = slug ? recordIdFromSlug(slug) : undefined;
   if (slug && !id) notFound();

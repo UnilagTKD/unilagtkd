@@ -11,10 +11,10 @@ export function AttendancePeriodControls({ active }: { active: { id: string; nam
   const [busy, setBusy] = useState(false), [message, setMessage] = useState<string | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   return <section className="ui-card space-y-4 p-4 sm:p-6">
-    <h2 className="font-semibold">Attendance periods</h2>
+    <h2 className="font-semibold">Semester</h2>
     {active ? <>
       <p className="text-sm"><strong>{active.name}</strong> is in progress from {active.startsOn}. End it before opening another period.</p>
-      {!confirmClose ? <button type="button" onClick={() => setConfirmClose(true)} className="ui-btn ui-btn-outline px-4 py-2 text-sm">End this period</button> : <form className="space-y-3" onSubmit={async event => {
+      {!confirmClose ? <button type="button" onClick={() => setConfirmClose(true)} className="ui-btn ui-btn-outline px-4 py-2 text-sm">Conclude this semester</button> : <form className="space-y-3" onSubmit={async event => {
         event.preventDefault(); setBusy(true); setMessage(null);
         const end = String(new FormData(event.currentTarget).get("endsOn"));
         try { const result = await closeAttendancePeriod(active.id, end); if (result.ok) { setMessage("Period closed and saved for review."); setConfirmClose(false); router.push("/dashboard/coach/attendance"); router.refresh(); } else setMessage(result.error); }
@@ -22,18 +22,18 @@ export function AttendancePeriodControls({ active }: { active: { id: string; nam
       }}>
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Finish recording attendance first. Ending this period freezes its records and percentages for review. It cannot be reopened or edited.</p>
         <Field label="Last day of this period"><input className={inputClass} name="endsOn" type="date" min={active.startsOn} max={lagosToday()} defaultValue={lagosToday()} required /></Field>
-        <div className="flex flex-wrap gap-3"><Button busy={busy} className="ui-btn-primary px-4 py-2 text-sm">{busy ? "Saving archive..." : "End and archive period"}</Button><button type="button" disabled={busy} onClick={() => setConfirmClose(false)} className="text-sm text-zinc-600">Cancel</button></div>
+        <div className="flex flex-wrap gap-3"><Button busy={busy} className="ui-btn-primary px-4 py-2 text-sm">{busy ? "Saving archive..." : "Conclude and archive semester"}</Button><button type="button" disabled={busy} onClick={() => setConfirmClose(false)} className="text-sm text-zinc-600">Cancel</button></div>
       </form>}
     </> : <form className="space-y-3" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setMessage(null); const form = new FormData(event.currentTarget);
       try { const result = await openAttendancePeriod({ name: String(form.get("name")), startsOn: String(form.get("startsOn")), notes: String(form.get("notes") || "") }); if (result.ok) { setMessage("New period started. Attendance thresholds now use this period only."); router.push("/dashboard/coach/attendance"); router.refresh(); } else setMessage(result.error); }
       catch { setMessage("Could not start the period. Please try again."); } finally { setBusy(false); }
     }}>
-      <p className="text-sm text-zinc-600">No period is in progress. Create one to start monitoring attendance and recording new sessions.</p>
+      <p className="text-sm text-zinc-600">No semester is open. Opening one starts attendance monitoring and makes its name the semester used for dues and new registrations.</p>
       <Field label="Period / semester name"><input name="name" className={inputClass} placeholder="2026/2027 First Semester" minLength={2} maxLength={150} required /></Field>
       <Field label="Start date"><input name="startsOn" type="date" className={inputClass} defaultValue={lagosToday()} max={lagosToday()} required /></Field>
       <Field label="Notes (optional)"><textarea name="notes" rows={2} maxLength={2000} className={inputClass} /></Field>
-      <Button busy={busy} className="bg-brand-blue text-white px-4 py-2 text-sm">{busy ? "Starting..." : "Start new attendance period"}</Button>
+      <Button busy={busy} className="bg-brand-blue text-white px-4 py-2 text-sm">{busy ? "Starting..." : "Open new semester"}</Button>
     </form>}
     {message && <p role="status" className="text-sm text-zinc-700">{message}</p>}
   </section>;
