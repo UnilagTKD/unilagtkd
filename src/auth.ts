@@ -1,3 +1,4 @@
+import { isBlockedTestAccount } from "@/lib/test-accounts";
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
@@ -21,11 +22,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       }
       if (typeof token.id !== "string") return null;
       const [account] = await db
-        .select({ role: users.role, status: users.status, passwordHash: users.passwordHash })
+        .select({ email: users.email, role: users.role, status: users.status, passwordHash: users.passwordHash })
         .from(users)
         .where(eq(users.id, token.id))
         .limit(1);
-      if (!account || account.status !== "active" || !account.passwordHash) return null;
+      if (!account || account.status !== "active" || !account.passwordHash || isBlockedTestAccount(account.email)) return null;
       const passwordVersion = hashToken(account.passwordHash);
       if (user) token.passwordVersion = passwordVersion;
       if (token.passwordVersion !== passwordVersion) return null;
@@ -49,6 +50,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // as a plain invalid-login rather than a distinct error, so an
         // attacker cannot tell the difference from a wrong password.
         const normalizedEmail = email.toLowerCase().trim();
+        if (isBlockedTestAccount(normalizedEmail)) return null;
         const connection = await requestRateLimit("login", 50, 5 * 60_000);
         if (!connection.allowed) return null;
         const { allowed } = await rateLimit(`login:${normalizedEmail}`, 10, 5 * 60_000);
