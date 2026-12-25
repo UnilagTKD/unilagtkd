@@ -311,6 +311,36 @@
   .ui-menu:popover-open .ui-option[aria-selected="true"] .ui-option-check { animation: ui-draw 320ms 80ms var(--ui-ease-out) both; }
   @media (pointer: coarse) { .ui-option { min-height: 2.75rem; } }
 
+  /* ---- Tick boxes ---- */
+  input[type="checkbox"]:not(.ui-switch) {
+    flex: none;
+    display: inline-grid;
+    place-content: center;
+    appearance: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    border: 1.5px solid #8b8fab;
+    border-radius: 0.375rem;
+    background: #fff;
+    vertical-align: middle;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 360ms var(--ui-spring);
+  }
+  input[type="checkbox"]:not(.ui-switch)::before {
+    content: "";
+    width: 0.625rem;
+    height: 0.625rem;
+    background: #fff;
+    clip-path: polygon(14% 44%, 0 60%, 40% 100%, 100% 20%, 84% 8%, 38% 70%);
+    opacity: 0;
+    transform: scale(0.6) rotate(-12deg);
+    transition: transform 320ms var(--ui-spring), opacity 100ms ease;
+  }
+  input[type="checkbox"]:not(.ui-switch):checked { border-color: var(--brand-blue); background: var(--brand-blue); }
+  input[type="checkbox"]:not(.ui-switch):checked::before { opacity: 1; transform: none; }
+  input[type="checkbox"]:not(.ui-switch):active:not(:disabled) { transform: scale(0.86); }
+  input[type="checkbox"]:not(.ui-switch):focus-visible { outline: 2px solid var(--brand-blue); outline-offset: 2px; }
+  input[type="checkbox"]:not(.ui-switch):disabled { cursor: not-allowed; opacity: 0.5; }
 
   /* ---- Squash switch: a real checkbox, so labels, forms and keys just work ---- */
   .ui-switch {
