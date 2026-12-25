@@ -101,7 +101,7 @@ export default async function CoachDashboardPage() {
 
       <PillTabs label="Coach workspace" tabs={[
         { id: "sessions", label: "Sessions", panel: (<div className="ui-card p-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold tracking-tight text-brand-black">Training Sessions</h2>
           {period && <CreateSessionForm />}
         </div>
