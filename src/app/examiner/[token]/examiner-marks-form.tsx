@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { expectOk } from "@/lib/expect-ok";
 import { MAX_CRITERION_SCORE, type CriterionScores, type GradingCriterionId } from "@/lib/grading";
 import { saveExternalExaminerMarks } from "@/app/dashboard/coach/grading/actions";
 
@@ -23,6 +24,8 @@ export function ExaminerMarksForm({
   initialScores,
   initialNotes,
   submittedAt,
+  locked,
+  closed,
   disabled,
 }: {
   token: string;
@@ -35,6 +38,8 @@ export function ExaminerMarksForm({
   initialScores: CriterionScores;
   initialNotes: string | null;
   submittedAt: string | null;
+  locked: boolean;
+  closed: boolean;
   disabled: boolean;
 }) {
   const router = useRouter();
@@ -42,30 +47,30 @@ export function ExaminerMarksForm({
   const [notes, setNotes] = useState(initialNotes ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savedAt, setSavedAt] = useState<string | null>(submittedAt);
+  const [confirming, setConfirming] = useState(false);
+  const final = locked || closed;
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const result = await saveExternalExaminerMarks({
-        token,
-        candidateId,
-        scores,
-        notes,
-      });
-      setSavedAt(result.submittedAt);
+      expectOk(await saveExternalExaminerMarks({ token, candidateId, scores, notes }));
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not submit marks.");
     } finally {
       setBusy(false);
+      setConfirming(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="rounded-xl border border-black/10 bg-white p-5">
+    <form onSubmit={submit} className="ui-card p-5">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-brand-red">Taekwondo examination report card · Technical</p>
         <h2 className="mt-1 font-semibold text-brand-black">{candidateName}</h2>
@@ -106,6 +111,8 @@ export function ExaminerMarksForm({
                     min={0}
                     max={MAX_CRITERION_SCORE}
                     step={1}
+                    required
+                    disabled={final}
                     value={scores[criterion.id] ?? ""}
                     onChange={(event) => {
                       const raw = event.target.value;
@@ -114,7 +121,7 @@ export function ExaminerMarksForm({
                         [criterion.id]: raw === "" ? null : Number(raw),
                       }));
                     }}
-                    className="w-20 rounded-lg border border-zinc-300 px-2 py-1 text-sm text-zinc-900"
+                    className="ui-field w-20 px-2 py-1 text-sm text-zinc-900"
                   />
                 </span>
               </label>
@@ -127,29 +134,37 @@ export function ExaminerMarksForm({
               rows={3}
               maxLength={5000}
               value={notes}
+              disabled={final}
               onChange={(event) => setNotes(event.target.value)}
-              className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm font-normal text-zinc-900"
+              className="ui-field mt-1 w-full px-3 py-2 text-sm font-normal text-zinc-900"
             />
           </label>
-          <p className="mt-2 text-xs text-zinc-500">
-            Marks are submitted for the coach to review. They do not calculate a total or
-            determine the final result.
-          </p>
-          <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={busy}
-              className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-            >
-              {busy ? "Submitting..." : "Submit marks"}
-            </button>
-            {savedAt && (
-              <span className="text-xs text-green-700">
-                Submitted {new Date(savedAt).toLocaleString()}
-              </span>
-            )}
-          </div>
-          {error && <p className="mt-2 text-sm text-brand-red">{error}</p>}
+          {final ? (
+            <p className="mt-3 text-sm text-green-700">
+              {submittedAt
+                ? `Submitted ${new Date(submittedAt).toLocaleString()}. Ask the coach if something needs correcting.`
+                : "Marking has closed for this grading."}
+            </p>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={busy} className="ui-btn ui-btn-primary px-4 py-2 text-sm">
+                {busy ? "Submitting..." : confirming ? "Submit as final" : "Submit marks"}
+              </button>
+              {confirming && !busy && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(false)}
+                    className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
+                  >
+                    Keep editing
+                  </button>
+                  <span className="text-xs text-zinc-600">You cannot change these marks afterwards.</span>
+                </>
+              )}
+            </div>
+          )}
+          {error && <p role="alert" className="mt-2 text-sm text-brand-red">{error}</p>}
         </>
       )}
     </form>
