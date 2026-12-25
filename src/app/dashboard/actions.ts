@@ -43,6 +43,7 @@ import {
 import { achievementContentSchema, galleryContentSchema, insightContentSchema } from "@/lib/validation/content";
 import { slugify } from "@/lib/slugify";
 import { nextReceiptNo, receiptNoTaken } from "@/lib/receipts";
+import { semesterDuesLabel } from "@/lib/semester-dues";
 
 import { sendApprovalEmail } from "@/lib/email";
 import { hash } from "bcryptjs";
@@ -125,11 +126,13 @@ async function reviewApplicationCore(
     });
     await tx.insert(dues).values({
       userId: newUser.id,
-      periodLabel: `${semesterLabel} semester dues`.slice(0, 100),
+      periodLabel: semesterDuesLabel(semesterLabel),
       amount: semesterDues,
       paid: paymentConfirmed,
       ...(paymentConfirmed
         ? {
+            // A confirmed registration payment gets its place in the receipt series.
+            receiptNo: await nextReceiptNo(),
             paidAt: application.paymentReviewedAt,
             recordedBy: application.paymentReviewedBy,
             paymentClaimed: true,

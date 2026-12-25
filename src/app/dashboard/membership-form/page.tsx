@@ -4,7 +4,7 @@ import { getSession } from "@/lib/session";
 import { db } from "@/db";
 import { applications, dues, memberProfiles, membershipFitness } from "@/db/schema";
 import { memberPhotoReference } from "@/lib/member-photo";
-import { getSemesterDues } from "@/lib/semester-dues";
+import { getSemesterDues, semesterDuesLabel } from "@/lib/semester-dues";
 import { PrintButton } from "./print-button";
 import Link from "next/link";
 
@@ -133,7 +133,7 @@ export default async function MembershipFormPage() {
   const [semesterPayment] = await db.select({ receiptNo: dues.receiptNo, paidAt: dues.paidAt }).from(dues)
     .where(and(
       eq(dues.userId, session.user.id),
-      eq(dues.periodLabel, `${semester} semester dues`.slice(0, 100)),
+      eq(dues.periodLabel, semesterDuesLabel(semester)),
       eq(dues.paid, true),
       isNull(dues.gradingId),
     ))

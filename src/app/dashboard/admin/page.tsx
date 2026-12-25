@@ -50,6 +50,7 @@ export default async function AdminDashboardPage() {
 
       <ToolTiles label="Administration tools" tiles={[
         { href: "/dashboard/admin/verifications", title: "Verifications", description: "Approve applications, profile changes and account recovery." },
+        { href: "/dashboard/coach/attendance", title: "Semester", description: "Open a new semester or conclude the current one." },
         { href: "/dashboard/exco", title: "Exco tools", description: "Dues, content, member records, leave and welfare." },
         { href: "/dashboard/treasury/admissions", title: "Registration dues", description: "Confirm or decline registration payment receipts." },
         { href: "/dashboard/admin/examiners", title: "Examiners", description: "Create and email private grading invitations." },
