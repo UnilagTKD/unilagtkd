@@ -44,7 +44,7 @@ export default async function SettingsPage() {
   return (
     <div className="max-w-xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-brand-black">Settings</h1>
+        <h1 className="ui-title">Settings</h1>
         <p className="text-sm text-zinc-500">Update your profile and password</p>
       </div>
 
