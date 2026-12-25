@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RegisterForm } from "./register-form";
 import { ClubLogo } from "@/components/club-logo";
+import { Button } from "@/components/portal/button";
 
 const WHY_JOIN = [
   { icon: "target", text: "Train under certified coaches in Kyorugi, Poomsae, and Ho Shin Sul" },
@@ -139,15 +140,15 @@ export function AuthSplit({ subCommittees, semester }: { subCommittees: SubCommi
               </ul>
             </div>
 
-            <button
+            <Button
               type="button"
               onClick={goToLogin}
               disabled={transitioning}
-              className="mt-8 inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-sm font-semibold text-brand-red-dark shadow-lg shadow-black/10 transition-all hover:-translate-y-0.5 hover:bg-zinc-100 hover:shadow-xl disabled:opacity-70 disabled:hover:translate-y-0"
+              className="mt-8 inline-flex items-center gap-2 bg-white px-6 py-2.5 text-sm text-brand-red-dark shadow-lg shadow-black/10 hover:bg-zinc-100 hover:shadow-xl"
             >
               Log In
-              <span aria-hidden="true">&rarr;</span>
-            </button>
+              <span aria-hidden="true" className="ui-next">&rarr;</span>
+            </Button>
           </div>
         </div>
       </div>
