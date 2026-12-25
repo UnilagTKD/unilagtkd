@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { reviewProfileChange } from "@/app/dashboard/settings/actions";
 import type { ProfileReviewStage } from "@/lib/verification-permissions";
+import { Button } from "@/components/portal/button";
 export function ProfileChangeReviewButtons({ id, isSelf, stage }: { id: string; isSelf: boolean; stage?: ProfileReviewStage }) {
   const router = useRouter();
   const [note, setNote] = useState("");
@@ -23,7 +24,7 @@ export function ProfileChangeReviewButtons({ id, isSelf, stage }: { id: string; 
     <label className="block text-sm">Review note (optional)<textarea aria-label="Review note (optional)" maxLength={2000} rows={2} value={note} onChange={(e) => setNote(e.target.value)} className="ui-field mt-1 w-full px-3 py-2" /></label>
     {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
     <div className="flex flex-wrap gap-2">
-      <button disabled={busy} onClick={() => review("approved")} className="ui-btn ui-btn-primary px-4 py-2 text-sm">Approve profile change</button>
+      <Button type="button" busy={busy} onClick={() => review("approved")} className="ui-btn-primary px-4 py-2 text-sm">Approve</Button>
       <button disabled={busy} onClick={() => review("rejected")} className="ui-btn ui-btn-quiet px-4 py-2 text-sm">Reject changes</button>
     </div>
   </div>;
