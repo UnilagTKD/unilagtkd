@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Field, inputClass } from "@/components/form/fields";
 import { PasswordInput } from "@/components/form/password-input";
 import { loginAction } from "./actions";
-import { startTakeover } from "@/components/portal/sign-in-takeover";
+import { isTakenOver, startTakeover } from "@/components/portal/sign-in-takeover";
 import { LoginButton, type LoginStage } from "./login-button";
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -60,9 +60,9 @@ export function LoginForm() {
       const button = form.current?.querySelector<HTMLElement>(".ui-login");
       if (side && button) await startTakeover(side, button, result.name);
       router.replace(result.home);
-      // Still here after this long means the page change was lost: load it plainly.
+      // Still covered after this long means the page never arrived: load it plainly.
       await wait(12_000);
-      if (window.location.pathname === "/login") window.location.assign(result.home);
+      if (isTakenOver() || window.location.pathname === "/login") window.location.assign(result.home);
       return;
     }
 
