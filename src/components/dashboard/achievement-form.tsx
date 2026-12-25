@@ -43,7 +43,7 @@ export function AchievementForm({ initial }: { initial?: typeof achievements.$in
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
       >
         {initial ? "Edit" : "+ New Achievement"}
       </button>
@@ -51,7 +51,7 @@ export function AchievementForm({ initial }: { initial?: typeof achievements.$in
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-lg border border-black/10 p-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2">
       <Field label="Athlete Name">
         <input defaultValue={initial?.athleteName ?? ""} name="athleteName" required className={inputClass} />
       </Field>
@@ -92,14 +92,14 @@ export function AchievementForm({ initial }: { initial?: typeof achievements.$in
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : "Save"}
         </button>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>
