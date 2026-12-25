@@ -280,4 +280,24 @@
   .ui-stripe-in {
     animation: ui-stripe-in 380ms var(--ui-ease-out) both;
   }
+
+  /* ---- Meters and rings ---- */
+  .ui-meter { position: relative; height: 0.5rem; border-radius: 999px; background: var(--ui-tint); }
+  .ui-meter > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--brand-blue);
+    transform-origin: left;
+    animation: ui-grow 600ms var(--ui-ease-out) both;
+  }
+  .ui-meter > i {
+    position: absolute;
+    top: -0.1875rem;
+    bottom: -0.1875rem;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--brand-black);
+  }
+  .ui-ring { animation: ui-ring 700ms var(--ui-ease-out) both; }
 }
