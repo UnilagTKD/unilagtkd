@@ -406,6 +406,10 @@ export const gradingExaminerInvites = pgTable(
     createdBy: uuid("created_by").references(() => users.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    // Set when an examiner is taken off the panel. Their marks are kept but no
+    // longer count. Links are also revoked on publishing, without this.
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    removedReason: text("removed_reason"),
   },
   (t) => [index("grading_examiner_invites_grading_id_idx").on(t.gradingId), serverOnlyPolicy()]
 ).enableRLS();
