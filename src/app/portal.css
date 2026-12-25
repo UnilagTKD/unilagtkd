@@ -325,3 +325,12 @@
     box-shadow: 0 6px 14px -8px rgb(6 9 52 / 0.45);
   }
 }
+
+/* Belt cloth colours, used by the hero, the path explorer and list markers. */
+[data-belt] { --belt-stitch: rgb(255 255 255 / 0.2); }
+[data-belt="white"] { --belt: #f7f6f0; --belt-edge: #b9b7a8; --belt-stitch: rgb(60 58 40 / 0.16); }
+[data-belt="yellow"] { --belt: #f3c02f; --belt-edge: #b98a0c; --belt-stitch: rgb(90 60 0 / 0.22); }
+[data-belt="blue"] { --belt: #2536c9; --belt-edge: #131d85; }
+[data-belt="brown"] { --belt: #7a4a2a; --belt-edge: #4a2a15; }
+[data-belt="red"] { --belt: #c8102e; --belt-edge: #7a0919; }
+[data-belt="black"] { --belt: #17171a; --belt-edge: #000; }
