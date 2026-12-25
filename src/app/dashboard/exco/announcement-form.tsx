@@ -29,7 +29,7 @@ export function AnnouncementForm() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
       >
         + New Announcement
       </button>
@@ -37,7 +37,7 @@ export function AnnouncementForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-lg border border-black/10 p-4">
+    <form onSubmit={onSubmit} className="space-y-4 rounded-xl border border-(--ui-line) p-4">
       <Field label="Title">
         <input name="title" required className={inputClass} />
       </Field>
@@ -56,14 +56,14 @@ export function AnnouncementForm() {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Posting..." : "Post"}
         </button>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>
