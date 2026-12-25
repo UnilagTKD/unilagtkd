@@ -56,7 +56,7 @@ export function PaymentClaimAlert({ initialCount }: { initialCount: number }) {
 
   return (
     <div
-      className={`flex items-center justify-between gap-3 rounded-xl border p-4 text-sm ${
+      className={`flex items-center justify-between gap-3 rounded-2xl border p-4 text-sm ${
         justArrived
           ? "border-brand-red/40 bg-red-50 text-brand-red-dark"
           : "border-yellow-300 bg-yellow-50 text-yellow-800"
