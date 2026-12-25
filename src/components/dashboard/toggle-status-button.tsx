@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { setUserStatus } from "@/app/dashboard/actions";
 
@@ -12,21 +12,34 @@ export function ToggleStatusButton({
   currentStatus: "active" | "inactive";
 }) {
   const router = useRouter();
-  const [saving, setSaving] = useState(false);
+  const [saving, startTransition] = useTransition();
+  const [active, setActive] = useOptimistic(currentStatus === "active");
+  const [error, setError] = useState<string | null>(null);
 
   return (
-    <button
-      type="button"
-      disabled={saving}
-      onClick={async () => {
-        setSaving(true);
-        await setUserStatus(userId, currentStatus === "active" ? "inactive" : "active");
-        setSaving(false);
-        router.refresh();
-      }}
-      className="text-xs font-medium text-brand-red hover:underline disabled:opacity-60"
-    >
-      {currentStatus === "active" ? "Deactivate" : "Activate"}
-    </button>
+    <span className="inline-flex items-center gap-2">
+      <input
+        type="checkbox"
+        role="switch"
+        className="ui-switch"
+        aria-label="Account active"
+        checked={active}
+        disabled={saving}
+        onChange={(event) => {
+          const next = event.target.checked;
+          setError(null);
+          startTransition(async () => {
+            setActive(next);
+            try {
+              await setUserStatus(userId, next ? "active" : "inactive");
+              router.refresh();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Could not change the account status.");
+            }
+          });
+        }}
+      />
+      {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
+    </span>
   );
 }
