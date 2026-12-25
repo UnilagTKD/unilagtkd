@@ -11,6 +11,7 @@ import {
   type GradingWindowState,
 } from "@/lib/grading";
 import { openGradingWindow, closeGradingWindow } from "./actions";
+import { Button } from "@/components/portal/button";
 
 /**
  * The on/off switch for the grading system. Closed is the resting state: the
@@ -105,14 +106,14 @@ export function GradingWindowControl({
 
         <div className="flex flex-none gap-2">
           {state.open || state.phase === "upcoming" ? (
-            <button
+            <Button
               type="button"
               onClick={close}
-              disabled={busy}
-              className="ui-btn ui-btn-quiet bg-white px-4 py-2 text-sm"
+              busy={busy}
+              className="ui-btn-quiet bg-white px-4 py-2 text-sm"
             >
               {busy ? "Working..." : "Close Period"}
-            </button>
+            </Button>
           ) : (
             !opening && (
               <button
@@ -128,7 +129,7 @@ export function GradingWindowControl({
       </div>
 
       {opening && (
-        <form onSubmit={open} className="mt-4 space-y-4 rounded-lg bg-white p-4">
+        <form onSubmit={open} className="ui-open mt-4 space-y-4 rounded-lg bg-white p-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Opens">
               <input type="date" name="opensAt" defaultValue={today} className={inputClass} />
@@ -151,13 +152,13 @@ export function GradingWindowControl({
             />
           </Field>
           <div className="flex gap-3">
-            <button
+            <Button
               type="submit"
-              disabled={busy}
-              className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+              busy={busy}
+              className="ui-btn-primary px-4 py-2 text-sm"
             >
               {busy ? "Opening..." : "Open Period"}
-            </button>
+            </Button>
             <button
               type="button"
               onClick={() => {
