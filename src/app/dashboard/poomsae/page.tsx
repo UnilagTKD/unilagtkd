@@ -9,7 +9,7 @@ export default async function DashboardPoomsaePage() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="text-2xl font-bold text-brand-black">Poomsae</h1>
+      <h1 className="ui-title">Poomsae</h1>
       <p className="text-sm text-zinc-500">
         All 17 recognized forms, from Taegeuk Il Jang through the black-belt Yudanja
         patterns. Pick a card to play it.
