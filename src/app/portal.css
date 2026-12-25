@@ -670,7 +670,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ui-page > * > *, .ui-panel, .ui-meter > span { animation-name: ui-fade; }
-  .ui-ring, .ui-belt-pop, .ui-stripe-in { animation: none; }
+  .ui-ring, .ui-belt-pop, .ui-stripe-in, .ui-hold[data-state="early"] { animation: none; }
+  .ui-login, .ui-login[data-stage] { transition: background-color 240ms ease; animation: none; }
+  .ui-login:active:not(:disabled) { transform: none; }
+  .ui-select-swap, .ui-swap-in, .ui-open { animation-name: ui-fade; }
+  .ui-btn .ui-plus, .ui-btn .ui-next, .ui-btn .ui-drop { transform: none; }
+  .ui-menu, .ui-menu[data-side="top"] { transform: none; }
+  .ui-menu-glide { transition: opacity 140ms ease; }
+  .ui-option-label, .ui-option[data-active] .ui-option-label, .ui-select-trigger:active:not(:disabled),
+  input[type="checkbox"]:not(.ui-switch):active:not(:disabled) { transform: none; }
+  .ui-select-chevron, .ui-btn, input[type="checkbox"]::before { transition-duration: 0ms, 160ms, 160ms, 160ms, 160ms; }
   .ui-glide, .ui-tabs-copy, .ui-switch::before, .ui-belt-showcase { transition-duration: 0ms, 0ms, 0ms, 160ms; }
   .ui-btn:active:not(:disabled), .ui-tile:active, .ui-nav-link:active { transform: none; }
   .ui-switch:active:not(:disabled)::before { scale: 1; }
