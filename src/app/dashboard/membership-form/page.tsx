@@ -168,7 +168,7 @@ export default async function MembershipFormPage() {
         <div className="mt-4 flex flex-wrap gap-3">
           <PrintButton />
           <Link href="/dashboard/club-waiver" className="rounded-full border border-brand-blue px-4 py-2 text-sm font-semibold text-brand-blue hover:bg-blue-50">Open liability waiver</Link>
-          <a href="#fitness-clearance" className="rounded-full border border-black/15 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-50">Fitness test: {baselineFitness ? "done" : "pending"}</a>
+          <a href="#fitness-clearance" className="ui-btn ui-btn-quiet px-4 py-2 text-sm">Fitness test: {baselineFitness ? "done" : "pending"}</a>
         </div>
       </div>
 
