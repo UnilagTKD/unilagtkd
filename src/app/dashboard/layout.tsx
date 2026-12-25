@@ -1,5 +1,6 @@
 import { SessionTimer } from "@/components/dashboard/session-timer";
 import { DebtReminder } from "@/components/dashboard/debt-reminder";
+import { SignInArrival } from "@/components/portal/sign-in-arrival";
 import { BeltCelebration } from "@/components/portal/belt-celebration";
 import { pendingCelebration } from "@/lib/grading-data";
 import { siteHref } from "@/lib/domains";
@@ -164,7 +165,8 @@ export default async function DashboardLayout({
           </div>
           {children}
         </main>
-        <BeltCelebration key={celebration?.id ?? "none"} promotion={celebration} />
+        <SignInArrival />
+        <BeltCelebration promotion={celebration} />
         <DebtReminder />
       </div>
     </div>
