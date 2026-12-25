@@ -8,7 +8,7 @@ export function AppointAdminButton({ userId, name }: { userId: string; name: str
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   return <div>
-    <button type="button" disabled={saving} className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" onClick={async () => {
+    <button type="button" disabled={saving} className="ui-btn ui-btn-primary px-4 py-2 text-sm" onClick={async () => {
       if (!window.confirm(`Give ${name} administrator access? This replaces their current role and lets them approve accounts, verify profile changes, manage roles, and edit website content.`)) return;
       setSaving(true); setMessage("");
       try {
