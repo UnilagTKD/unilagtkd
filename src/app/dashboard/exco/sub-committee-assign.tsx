@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { assignSubCommittee } from "../actions";
+import { Select } from "@/components/portal/select";
 
 export function SubCommitteeAssign({
   userId,
@@ -19,7 +20,8 @@ export function SubCommitteeAssign({
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <select
+      <Select
+        aria-label="Sub-committee"
         value={currentSubCommitteeId ?? ""}
         disabled={saving}
         onChange={async (e) => {
@@ -43,7 +45,7 @@ export function SubCommitteeAssign({
             {sc.name}
           </option>
         ))}
-      </select>
+      </Select>
       {error && <span className="text-[11px] text-brand-red">{error}</span>}
     </div>
   );
