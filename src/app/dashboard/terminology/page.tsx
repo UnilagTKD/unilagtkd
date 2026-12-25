@@ -8,7 +8,7 @@ export default async function DashboardTerminologyPage() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="text-2xl font-bold text-brand-black">Terminology</h1>
+      <h1 className="ui-title">Terminology</h1>
       <p className="text-sm text-zinc-500">Common Korean terms used in the dojang.</p>
 
       <TerminologyContent />
