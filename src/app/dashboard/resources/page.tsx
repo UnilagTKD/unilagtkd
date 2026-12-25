@@ -12,7 +12,7 @@ export default async function DashboardResourcesPage() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="text-2xl font-bold text-brand-black">Resources</h1>
+      <h1 className="ui-title">Resources</h1>
       <p className="text-sm text-zinc-500">
         History, philosophy, dojang etiquette, safety protocols, and conduct
         expectations every member should know.
@@ -40,11 +40,11 @@ export default async function DashboardResourcesPage() {
       <section id="injury-safety" className="mt-12 scroll-mt-6">
         <h2 className="text-xl font-bold text-brand-black">Injury &amp; Safety</h2>
         <p className="mt-1 text-sm text-zinc-500">What to do when someone gets hurt in the dojang.</p>
-        <div className="mt-6 rounded-xl border border-black/10 bg-white p-5 text-sm leading-relaxed text-zinc-600">
+        <div className="ui-card mt-6 p-5 text-sm leading-relaxed text-zinc-600">
           <p><span className="font-semibold text-brand-black">P.E.A.C.E.</span> covers the first few days after a soft-tissue injury, then <span className="font-semibold text-brand-black">L.O.V.E.</span> guides rehabilitation. R.I.C.E.R. is included as older vocabulary; where it conflicts with current guidance, follow P.E.A.C.E.</p>
         </div>
         <div className="mt-6"><SafetyProtocols /></div>
-        <div className="mt-8 rounded-xl border border-brand-red/30 bg-brand-red/5 p-5">
+        <div className="mt-8 rounded-2xl border border-brand-red/30 bg-brand-red/5 p-5">
           <h3 className="font-bold text-brand-red">Stop and escalate immediately</h3>
           <ul className="mt-3 space-y-2 text-sm text-zinc-700">{SAFETY_RED_FLAGS.map((flag, index) => <li key={index} className="flex gap-2"><span className="font-bold text-brand-red">!</span><span>{flag}</span></li>)}</ul>
         </div>
