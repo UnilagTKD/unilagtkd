@@ -4,7 +4,6 @@ import { afterAccountAction } from "@/lib/action-notifications";
 import { revalidatePath } from "next/cache";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { auth } from "@/auth";
-import { requireRole } from "@/lib/session";
 import { db } from "@/db";
 import {
   memberProfiles,
@@ -13,55 +12,217 @@ import {
   gradingCandidates,
   gradingExaminerInvites,
   gradingExaminerMarks,
+  gradingHistory,
   gradingRequests,
   dues,
+  users,
 } from "@/db/schema";
 import type { UserRole } from "@/types/next-auth";
 import {
   addDays,
-  buildPromotion,
   checkEligibility,
+  computeResult,
   criteriaFor,
+  defaultNotExamined,
   gradingWindowState,
   beltById,
-  isGradingDecision,
   isPromoting,
+  decideOutcome,
+  decisionDiffers,
   rankById,
+  rankLabel,
   resolveRank,
+  targetLabel,
   toDateInput,
-  DEFAULT_WINDOW_DAYS,
-  MAX_CRITERION_SCORE,
   BEHAVIOURAL_CRITERIA,
-  type CriterionScores,
+  DEFAULT_WINDOW_DAYS,
+  GRADING_CRITERIA,
+  MAX_CRITERION_SCORE,
+  OPTIONAL_CRITERIA,
   type BehaviouralScores,
-  type GradingDecision,
+  type CriterionScores,
+  type GradingCriterionId,
   type Rank,
+  OUTCOME_LABELS,
+  type Decision,
 } from "@/lib/grading";
-import { getGradingWindow, loadEligibilityContext } from "@/lib/grading-data";
+import {
+  behaviouralColumns,
+  behaviouralScores,
+  technicalColumns,
+  technicalScores,
+} from "@/lib/report-card";
+import {
+  getGradingWindow,
+  loadEligibilityContext,
+  loadGradingPanel,
+  sheetForCandidate,
+} from "@/lib/grading-data";
+import { ActionError, check, toResult } from "@/lib/action-result";
+import { chargeGradingFee, voidGradingFee, type Tx } from "@/lib/grading-fee-charges";
 import { lagosToday } from "@/lib/members";
+import { MEMBER_ROLES } from "@/lib/roles";
 import { sendExternalExaminerInviteEmail } from "@/lib/email";
 import { getBaseUrl } from "@/lib/site-url";
 import { recordSlug } from "@/lib/record-slug";
 import { rateLimit, requestRateLimit } from "@/lib/shared-rate-limit";
-import { validate, recordId, reviewNote } from "@/lib/validation/actions";
+import { recordId, reviewNote } from "@/lib/validation/actions";
 import { z } from "zod";
-import {
-  examinerTokenExpiry,
-  generateExaminerToken,
-  hashToken,
-} from "@/lib/tokens";
+import { examinerTokenExpiry, generateExaminerToken, hashToken } from "@/lib/tokens";
 
 // Server actions are reachable by direct POST, not only through the dashboard,
 // so every one of them re-checks the caller's role. `@/lib/session` exports a
 // `requireRole` that redirects, which is right for pages and wrong here.
+//
+// Refusals are returned as `{ ok: false, error }` rather than thrown, because
+// Next.js replaces thrown messages with a generic one in production.
 async function requireGradingManager() {
   const session = await auth();
   const allowed: UserRole[] = ["coach", "admin"];
   if (!session?.user || !allowed.includes(session.user.role)) {
-    throw new Error("Not authorized");
+    throw new ActionError("Not authorized");
   }
-  if (!(await rateLimit(`grading-write:${session.user.id}`, 120, 60_000)).allowed) throw new Error("Too many requests. Please try again later.");
+  if (!(await rateLimit(`grading-write:${session.user.id}`, 120, 60_000)).allowed) {
+    throw new ActionError("Too many requests. Please try again later.");
+  }
   return session.user;
+}
+
+const requiredReason = z
+  .string({ error: "Give a reason." })
+  .trim()
+  .min(5, "Give a reason of at least 5 characters.")
+  .max(2000);
+
+type Actor = { id: string | null; name: string };
+
+async function actorFor(user: { id: string }): Promise<Actor> {
+  const [row] = await db
+    .select({ name: memberProfiles.fullName, email: users.email })
+    .from(users)
+    .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
+    .where(eq(users.id, user.id))
+    .limit(1);
+  return { id: user.id, name: row?.name ?? row?.email ?? "Unknown" };
+}
+
+async function record(
+  tx: Tx,
+  entry: {
+    gradingId: string;
+    candidateId?: string;
+    actor: Actor;
+    action: string;
+    summary: string;
+    details?: Record<string, unknown>;
+  }
+) {
+  await tx.insert(gradingHistory).values({
+    gradingId: entry.gradingId,
+    candidateId: entry.candidateId,
+    actorId: entry.actor.id,
+    actorName: entry.actor.name,
+    action: entry.action,
+    summary: entry.summary,
+    details: entry.details,
+  });
+}
+
+/**
+ * Loads a grading and holds it until the transaction ends. Every change goes
+ * through this, so marks cannot move while results are being approved.
+ */
+async function lockGrading(tx: Tx, gradingId: string) {
+  const [grading] = await tx
+    .select()
+    .from(gradingEvents)
+    .where(eq(gradingEvents.id, gradingId))
+    .for("update");
+  if (!grading) throw new ActionError("Grading not found");
+  return grading;
+}
+
+/** Locks a grading that must still be open for changes. */
+async function lockEditable(tx: Tx, gradingId: string) {
+  const grading = await lockGrading(tx, gradingId);
+  if (grading.status === "published") {
+    throw new ActionError("This grading is published. Reopen it to correct it.");
+  }
+  if (grading.status === "cancelled") throw new ActionError("This grading was cancelled.");
+  if (grading.submittedAt) {
+    throw new ActionError("This grading is awaiting approval. Send it back for marking to change it.");
+  }
+  return grading;
+}
+
+async function findCandidate(client: Tx | typeof db, candidateId: string) {
+  const [row] = await client
+    .select({
+      candidate: gradingCandidates,
+      name: memberProfiles.fullName,
+      email: users.email,
+    })
+    .from(gradingCandidates)
+    .innerJoin(users, eq(users.id, gradingCandidates.userId))
+    .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
+    .where(eq(gradingCandidates.id, candidateId))
+    .limit(1);
+  if (!row) throw new ActionError("Candidate not found");
+  return { ...row.candidate, name: row.name ?? row.email };
+}
+
+/** Locks the grading a candidate belongs to, then reads the candidate fresh. */
+async function lockCandidate(tx: Tx, candidateId: string, user: { id: string }) {
+  check(recordId, candidateId);
+  const { gradingId } = await findCandidate(tx, candidateId);
+  const grading = await lockEditable(tx, gradingId);
+  const candidate = await findCandidate(tx, candidateId);
+  if (candidate.userId === user.id) {
+    throw new ActionError("You cannot change your own grading record. Ask another coach or admin.");
+  }
+  return { grading, candidate };
+}
+
+/** Works the result out again after any change to a candidate's marks. */
+async function refreshResult(tx: Tx, candidateId: string) {
+  const [candidate] = await tx
+    .select()
+    .from(gradingCandidates)
+    .where(eq(gradingCandidates.id, candidateId));
+  if (!candidate || candidate.outcome === "absent" || candidate.outcome === "withdrawn") return null;
+  const examiner = await tx
+    .select({ mark: gradingExaminerMarks })
+    .from(gradingExaminerMarks)
+    .innerJoin(gradingExaminerInvites, eq(gradingExaminerInvites.id, gradingExaminerMarks.inviteId))
+    .where(
+      and(
+        eq(gradingExaminerMarks.candidateId, candidateId),
+        isNull(gradingExaminerInvites.removedAt)
+      )
+    );
+  const result = computeResult({
+    scores: technicalScores(candidate),
+    behaviouralScores: behaviouralScores(candidate),
+    notExamined: candidate.notExamined,
+    examinerScores: examiner.map(({ mark }) => technicalScores(mark)),
+  });
+  const outcome = result.band ? decideOutcome(result.band, candidate.decision) : ("pending" as const);
+  await tx
+    .update(gradingCandidates)
+    .set({ outcome, totalScore: result.percentage?.toFixed(2) ?? null })
+    .where(eq(gradingCandidates.id, candidateId));
+  return { outcome, percentage: result.percentage, band: result.band };
+}
+
+function revalidateGrading() {
+  revalidatePath("/dashboard/coach");
+  revalidatePath("/dashboard/coach/grading");
+  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
+  revalidatePath("/dashboard/coach/members/[userId]", "page");
+  revalidatePath("/dashboard/grading");
+  revalidatePath("/dashboard/payments");
+  revalidatePath("/dashboard/student");
+  revalidatePath("/dashboard/alumni");
 }
 
 // ---------------------------------------------------------------------------
@@ -72,7 +233,7 @@ async function requireGradingManager() {
 async function requireOpenWindow() {
   const { state } = await getGradingWindow();
   if (!state.open) {
-    throw new Error(
+    throw new ActionError(
       `${state.label} Open a grading period before entering candidates or scheduling a grading.`
     );
   }
@@ -91,25 +252,27 @@ export async function openGradingWindow(data: {
   closesAt?: string;
   note?: string;
 }) {
-  const user = await requireGradingManager();
-  data = validate(z.object({ opensAt: z.string().date().optional(), closesAt: z.string().date().optional(), note: reviewNote }).strict(), data);
-  const today = new Date();
-  const opensAt = data.opensAt || toDateInput(today);
-  const closesAt = data.closesAt || addDays(new Date(opensAt), DEFAULT_WINDOW_DAYS);
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    data = check(z.object({ opensAt: z.string().date().optional(), closesAt: z.string().date().optional(), note: reviewNote }).strict(), data);
+    const today = new Date();
+    const opensAt = data.opensAt || toDateInput(today);
+    const closesAt = data.closesAt || addDays(new Date(opensAt), DEFAULT_WINDOW_DAYS);
 
-  if (closesAt < opensAt) {
-    throw new Error("A grading period cannot close before it opens");
-  }
+    if (closesAt < opensAt) {
+      throw new ActionError("A grading period cannot close before it opens");
+    }
 
-  await db.insert(gradingWindows).values({
-    opensAt,
-    closesAt,
-    note: data.note?.trim() || null,
-    openedBy: user.id,
+    await db.insert(gradingWindows).values({
+      opensAt,
+      closesAt,
+      note: data.note?.trim() || null,
+      openedBy: user.id,
   });
 
   revalidateGrading();
   return { opensAt, closesAt };
+  });
 }
 
 /**
@@ -120,35 +283,30 @@ export async function openGradingWindow(data: {
  * the window in `@/lib/grading`.
  */
 export async function closeGradingWindow() {
-  const user = await requireGradingManager();
+  return toResult(async () => {
+    const user = await requireGradingManager();
 
-  const [window] = await db
-    .select()
-    .from(gradingWindows)
-    .orderBy(desc(gradingWindows.openedAt))
-    .limit(1);
+    const [window] = await db
+      .select()
+      .from(gradingWindows)
+      .orderBy(desc(gradingWindows.openedAt))
+      .limit(1);
 
-  if (!window) throw new Error("No grading period has been opened");
+    if (!window) throw new ActionError("No grading period has been opened");
 
-  const state = gradingWindowState(window);
-  if (!state.open && state.phase !== "upcoming") {
-    throw new Error("There is no open grading period to close");
-  }
+    const state = gradingWindowState(window);
+    if (!state.open && state.phase !== "upcoming") {
+      throw new ActionError("There is no open grading period to close");
+    }
 
-  await db
-    .update(gradingWindows)
-    .set({ closedAt: new Date(), closedBy: user.id })
-    .where(eq(gradingWindows.id, window.id));
+    await db
+      .update(gradingWindows)
+      .set({ closedAt: new Date(), closedBy: user.id })
+      .where(eq(gradingWindows.id, window.id));
 
-  revalidateGrading();
-}
-
-function revalidateGrading() {
-  revalidatePath("/dashboard/coach");
-  revalidatePath("/dashboard/coach/grading");
-  revalidatePath("/dashboard/grading");
-  revalidatePath("/dashboard/student");
-  revalidatePath("/dashboard/alumni");
+    revalidateGrading();
+    return {};
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -157,142 +315,15 @@ function revalidateGrading() {
 
 /**
  * Parses a coach-entered fee. Returns null for blank (meaning "no fee set"),
- * and throws on anything that is not a sane non-negative amount.
+ * and refuses anything that is not a sane non-negative amount.
  */
 function parseFee(raw?: string | null): string | null {
   const trimmed = (raw ?? "").trim();
   if (!trimmed) return null;
-  const value = Number(trimmed);
-  if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(trimmed) || !Number.isFinite(value) || value < 0) {
-    throw new Error("The grading fee must be a non-negative amount");
+  if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(trimmed)) {
+    throw new ActionError("The grading fee must be a non-negative amount");
   }
-  return value.toFixed(2);
-}
-
-/**
- * Raises the grading fee against a candidate as a normal `dues` row, so grading
- * money uses the same claim -> treasurer-confirm -> receipt path as everything
- * else. No-op when the grading has no fee, or the candidate already has one.
- */
-async function chargeCandidate(gradingId: string, userId: string) {
-  const [grading] = await db
-    .select({ fee: gradingEvents.fee, title: gradingEvents.title })
-    .from(gradingEvents)
-    .where(eq(gradingEvents.id, gradingId))
-    .limit(1);
-
-  if (!grading?.fee || Number(grading.fee) <= 0) return;
-
-  const [existing] = await db
-    .select({ id: dues.id })
-    .from(dues)
-    .where(and(eq(dues.gradingId, gradingId), eq(dues.userId, userId)))
-    .limit(1);
-
-  if (existing) return;
-
-  await db.insert(dues).values({
-    userId,
-    gradingId,
-    periodLabel: `Grading: ${grading.title}`,
-    amount: grading.fee,
-  });
-}
-
-export async function deleteExternalExaminerInvite(inviteId: string) {
-  await requireGradingManager();
-
-  validate(recordId, inviteId);
-
-  await db.transaction(async (tx) => {
-    const [invite] = await tx
-      .select({
-        id: gradingExaminerInvites.id,
-        gradingId: gradingExaminerInvites.gradingId,
-        revokedAt: gradingExaminerInvites.revokedAt,
-      })
-      .from(gradingExaminerInvites)
-      .where(eq(gradingExaminerInvites.id, inviteId))
-      .limit(1);
-
-    if (!invite) {
-      throw new Error("Examiner invitation not found.");
-    }
-
-    if (invite.revokedAt) {
-      throw new Error("This examiner invitation has already been deleted.");
-    }
-
-    const [grading] = await tx
-      .select({ status: gradingEvents.status })
-      .from(gradingEvents)
-      .where(eq(gradingEvents.id, invite.gradingId))
-      .limit(1);
-
-    if (
-      !grading ||
-      grading.status === "published" ||
-      grading.status === "cancelled"
-    ) {
-      throw new Error("This grading cannot be modified.");
-    }
-
-    // Permanently delete all scores submitted by this examiner.
-    await tx
-      .delete(gradingExaminerMarks)
-      .where(eq(gradingExaminerMarks.inviteId, inviteId));
-
-    // Revoke the invitation and remove chief examiner status.
-    await tx
-      .update(gradingExaminerInvites)
-      .set({
-        revokedAt: new Date(),
-        isChiefExaminer: false,
-      })
-      .where(eq(gradingExaminerInvites.id, inviteId));
-  });
-
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-
-  return { success: true };
-}
-
-/**
- * Charges a candidate a specific amount for a grading, overriding the
- * grading's standard fee for just this person - e.g. a coach settling on a
- * price while accepting their self-nomination, rather than waiting for a fee
- * to be set on the grading itself.
- *
- * Updates the amount in place if this candidate is already charged (and not
- * yet paid); leaves a paid charge untouched, since a receipt has already been
- * issued against it.
- */
-async function chargeCandidateAmount(gradingId: string, userId: string, amount: string) {
-  const [existing] = await db
-    .select({ id: dues.id, paid: dues.paid })
-    .from(dues)
-    .where(and(eq(dues.gradingId, gradingId), eq(dues.userId, userId)))
-    .limit(1);
-
-  if (existing) {
-    if (existing.paid) return;
-    await db.update(dues).set({ amount }).where(eq(dues.id, existing.id));
-    return;
-  }
-
-  const [grading] = await db
-    .select({ title: gradingEvents.title })
-    .from(gradingEvents)
-    .where(eq(gradingEvents.id, gradingId))
-    .limit(1);
-  if (!grading) return;
-
-  await db.insert(dues).values({
-    userId,
-    gradingId,
-    periodLabel: `Grading: ${grading.title}`,
-    amount,
-  });
+  return Number(trimmed).toFixed(2);
 }
 
 export async function createGrading(data: {
@@ -302,365 +333,342 @@ export async function createGrading(data: {
   notes?: string;
   fee?: string;
 }) {
-  const user = await requireGradingManager();
-  await requireOpenWindow();
-  data = validate(z.object({ title: z.string().trim().min(1).max(255), date: z.string().date(), location: z.string().trim().max(255).optional(), notes: z.string().trim().max(10000).optional(), fee: z.string().max(20).optional() }).strict(), data);
-  if (!data.title.trim()) throw new Error("A grading needs a title");
-  if (!data.date) throw new Error("A grading needs a date");
-
-  const [created] = await db
-    .insert(gradingEvents)
-    .values({
-      title: data.title.trim(),
-      date: data.date,
-      location: data.location?.trim() || null,
-      notes: data.notes?.trim() || null,
-      fee: parseFee(data.fee),
-      createdBy: user.id,
-    })
-    .returning({ id: gradingEvents.id });
-
-  revalidatePath("/dashboard/grading");
-  revalidatePath("/dashboard/coach/grading");
-  return { id: created.id };
-}
-
-export async function cancelGrading(gradingId: string) {
-  await requireGradingManager();
-
-  const grading = await loadOpenGrading(gradingId);
-  if (grading.status === "published") {
-    throw new Error("A published grading cannot be cancelled");
-  }
-
-  await db
-    .update(gradingEvents)
-    .set({ status: "cancelled" })
-    .where(eq(gradingEvents.id, gradingId));
-  await db
-    .update(gradingExaminerInvites)
-    .set({ revokedAt: new Date() })
-    .where(
-      and(
-        eq(gradingExaminerInvites.gradingId, gradingId),
-        isNull(gradingExaminerInvites.revokedAt)
-      )
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    const period = await requireOpenWindow();
+    data = check(
+      z
+        .object({
+          title: z.string().trim().min(1, "A grading needs a title").max(255),
+          date: z.string().date("A grading needs a date"),
+          location: z.string().trim().max(255).optional(),
+          notes: z.string().trim().max(10000).optional(),
+          fee: z.string().max(20).optional(),
+        })
+        .strict(),
+      data
     );
-
-  revalidatePath("/dashboard/grading");
-  revalidatePath("/dashboard/coach/grading");
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
+    if (data.date < lagosToday()) throw new ActionError("The grading date cannot be in the past.");
+    if (period.closesAt && data.date > period.closesAt) {
+      throw new ActionError(
+        `The grading date must fall within the open grading period, which ends on ${period.closesAt}.`
+      );
+    }
+    const fee = parseFee(data.fee);
+    const actor = await actorFor(user);
+    const id = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(gradingEvents)
+        .values({
+          title: data.title,
+          date: data.date,
+          location: data.location || null,
+          notes: data.notes || null,
+          fee,
+          createdBy: user.id,
+        })
+        .returning({ id: gradingEvents.id });
+      await record(tx, {
+        gradingId: created.id,
+        actor,
+        action: "created",
+        summary: `Created for ${data.date}`,
+      });
+      return created.id;
+    });
+    revalidateGrading();
+    return { id };
+  });
 }
+
+export async function cancelGrading(gradingId: string, reason: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, gradingId);
+    reason = check(requiredReason, reason);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const grading = await lockGrading(tx, gradingId);
+      if (grading.status === "published") {
+        throw new ActionError("A published grading cannot be cancelled");
+      }
+      if (grading.status === "cancelled") throw new ActionError("This grading is already cancelled");
+      const now = new Date();
+      await tx
+        .update(gradingEvents)
+        .set({ status: "cancelled", submittedAt: null, submittedBy: null })
+        .where(eq(gradingEvents.id, gradingId));
+      await tx
+        .update(gradingExaminerInvites)
+        .set({ revokedAt: now })
+        .where(
+          and(eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.revokedAt))
+        );
+      const waiting = await tx
+        .update(gradingRequests)
+        .set({
+          status: "declined",
+          reviewedBy: user.id,
+          reviewedAt: now,
+          reviewNote: `${grading.title} was cancelled: ${reason}`,
+        })
+        .where(and(eq(gradingRequests.gradingId, gradingId), eq(gradingRequests.status, "pending")))
+        .returning({ id: gradingRequests.id });
+      const kept = await voidGradingFee(tx, { gradingId });
+      for (const request of waiting) await voidGradingFee(tx, { requestId: request.id });
+      await record(tx, {
+        gradingId,
+        actor,
+        action: "cancelled",
+        summary: `Cancelled: ${reason}. Unpaid fees were removed${kept ? `; ${kept} paid or claimed fee(s) need the Treasurer` : ""}.`,
+      });
+    });
+    revalidateGrading();
+    return {};
+  });
+}
+
+/**
+ * Sets or clears the fee for a grading. Charging is retroactive: candidates
+ * already entered without a charge are billed when a fee is set.
+ */
+export async function setGradingFee(gradingId: string, fee: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, gradingId);
+    const parsed = parseFee(fee);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const grading = await lockEditable(tx, gradingId);
+      await tx.update(gradingEvents).set({ fee: parsed }).where(eq(gradingEvents.id, gradingId));
+      if (parsed) {
+        const entered = await tx
+          .select({ userId: gradingCandidates.userId, outcome: gradingCandidates.outcome })
+          .from(gradingCandidates)
+          .where(eq(gradingCandidates.gradingId, gradingId));
+        const charged = await tx
+          .select({ userId: dues.userId })
+          .from(dues)
+          .where(eq(dues.gradingId, gradingId));
+        for (const { userId, outcome } of entered) {
+          if (outcome === "withdrawn" || charged.some((c) => c.userId === userId)) continue;
+          await chargeGradingFee(tx, { gradingId, title: grading.title, userId, amount: parsed });
+        }
+      }
+      await record(tx, {
+        gradingId,
+        actor,
+        action: "fee",
+        summary: parsed ? `Fee set to NGN ${parsed}` : "Fee cleared",
+      });
+    });
+    revalidateGrading();
+    return { fee: parsed };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// External examiners
+// ---------------------------------------------------------------------------
 
 export async function createExternalExaminerInvite(data: {
   gradingId: string;
   examinerName: string;
   examinerEmail: string;
 }) {
-  const user = await requireRole(["coach", "admin"]);
-  if (!(await rateLimit(`examiner-invite:${user.id}`, 20, 60_000)).allowed) throw new Error("Too many invitations.");
-  if (
-    !data ||
-    typeof data !== "object" ||
-    typeof data.gradingId !== "string" ||
-    typeof data.examinerName !== "string" ||
-    typeof data.examinerEmail !== "string"
-  ) {
-    throw new Error("Provide an examiner name, email, and grading.");
-  }
-  const examinerName = data.examinerName.trim();
-  const examinerEmail = data.examinerEmail.trim().toLowerCase();
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    if (!(await rateLimit(`examiner-invite:${user.id}`, 20, 60_000)).allowed) {
+      throw new ActionError("Too many invitations.");
+    }
+    data = check(
+      z
+        .object({
+          gradingId: recordId,
+          examinerName: z.string().trim().min(1, "Enter the examiner's name.").max(255),
+          examinerEmail: z
+            .string()
+            .trim()
+            .toLowerCase()
+            .max(255)
+            .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Enter a valid examiner email address."),
+        })
+        .strict(),
+      data
+    );
+    const actor = await actorFor(user);
+    const token = generateExaminerToken();
 
-  if (!examinerName || examinerName.length > 255) {
-    throw new Error("Enter an examiner name of 1 to 255 characters.");
-  }
-  if (
-    examinerEmail.length > 255 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(examinerEmail)
-  ) {
-    throw new Error("Enter a valid examiner email address.");
-  }
-
-  const grading = await loadOpenGrading(data.gradingId);
-  if (grading.status === "published" || grading.status === "cancelled") {
-    throw new Error(`An examiner link cannot be created for a ${grading.status} grading.`);
-  }
-
-  const token = generateExaminerToken();
-  const expiresAt = examinerTokenExpiry(7);
-  await db.transaction(async (tx) => {
-    await tx.insert(gradingExaminerInvites).values({
-      gradingId: grading.id,
-      examinerName,
-      examinerEmail,
-      tokenHash: hashToken(token),
-      expiresAt,
-      createdBy: user.id,
+    const { grading, expiresAt } = await db.transaction(async (tx) => {
+      const grading = await lockEditable(tx, data.gradingId);
+      // The link must outlive the grading day, however early it is sent.
+      const dayAfterGrading = new Date(`${addDays(new Date(`${grading.date}T12:00:00`), 2)}T23:59:59Z`);
+      const week = examinerTokenExpiry(7);
+      const expiresAt = dayAfterGrading > week ? dayAfterGrading : week;
+      await tx.insert(gradingExaminerInvites).values({
+        gradingId: grading.id,
+        examinerName: data.examinerName,
+        examinerEmail: data.examinerEmail,
+        tokenHash: hashToken(token),
+        expiresAt,
+        createdBy: user.id,
+      });
+      await record(tx, {
+        gradingId: grading.id,
+        actor,
+        action: "examiner_invited",
+        summary: `Invited ${data.examinerName} as an examiner`,
+      });
+      return { grading, expiresAt };
     });
+
+    const baseUrl = await getBaseUrl();
+    const inviteUrl = new URL(`/examiner/${recordSlug(grading.title, token)}`, baseUrl).toString();
+    const emailResult = await sendExternalExaminerInviteEmail(
+      data.examinerEmail,
+      data.examinerName,
+      grading.title,
+      inviteUrl,
+      expiresAt
+    );
+
+    revalidateGrading();
+    return {
+      inviteUrl,
+      expiresAt: expiresAt.toISOString(),
+      emailSent: emailResult.ok,
+      emailError: emailResult.ok ? null : emailResult.error,
+    };
   });
-
-  const baseUrl = await getBaseUrl();
-  const inviteUrl = new URL(`/examiner/${recordSlug(grading.title, token)}`, baseUrl).toString();
-  const emailResult = await sendExternalExaminerInviteEmail(
-    examinerEmail,
-    examinerName,
-    grading.title,
-    inviteUrl,
-    expiresAt
-  );
-
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-  return {
-    inviteUrl,
-    expiresAt: expiresAt.toISOString(),
-    emailSent: emailResult.ok,
-    emailError: emailResult.ok ? null : emailResult.error,
-  };
 }
 
-/** One active examiner is identified as chief for a grading; every examiner keeps their own marks. */
+/** The chief examiner's name is printed on every report card from this grading. */
 export async function appointChiefExaminer(gradingId: string, inviteId: string) {
-  await requireGradingManager();
-  validate(recordId, gradingId);
-  validate(recordId, inviteId);
-  const updated = await db.transaction(async (tx) => {
-    const [invite] = await tx.select({ id: gradingExaminerInvites.id })
-      .from(gradingExaminerInvites)
-      .where(and(eq(gradingExaminerInvites.id, inviteId), eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.revokedAt)))
-      .limit(1);
-    if (!invite) throw new Error("Choose an active examiner for this grading.");
-    await tx.update(gradingExaminerInvites).set({ isChiefExaminer: false }).where(eq(gradingExaminerInvites.gradingId, gradingId));
-    return tx.update(gradingExaminerInvites).set({ isChiefExaminer: true }).where(eq(gradingExaminerInvites.id, invite.id)).returning({ id: gradingExaminerInvites.id });
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, gradingId);
+    check(recordId, inviteId);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      await lockEditable(tx, gradingId);
+      await tx
+        .update(gradingExaminerInvites)
+        .set({ isChiefExaminer: false })
+        .where(eq(gradingExaminerInvites.gradingId, gradingId));
+      const [chief] = await tx
+        .update(gradingExaminerInvites)
+        .set({ isChiefExaminer: true })
+        .where(
+          and(
+            eq(gradingExaminerInvites.id, inviteId),
+            eq(gradingExaminerInvites.gradingId, gradingId),
+            isNull(gradingExaminerInvites.removedAt)
+          )
+        )
+        .returning({ name: gradingExaminerInvites.examinerName });
+      if (!chief) throw new ActionError("Choose an active examiner for this grading.");
+      await record(tx, {
+        gradingId,
+        actor,
+        action: "chief_examiner",
+        summary: `${chief.name} appointed chief examiner`,
+      });
+    });
+    revalidateGrading();
+    return {};
   });
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-  return { appointed: updated.length > 0 };
 }
 
-async function loadOpenGrading(gradingId: string) {
-  validate(recordId, gradingId);
-  const [grading] = await db
-    .select()
-    .from(gradingEvents)
-    .where(eq(gradingEvents.id, gradingId))
-    .limit(1);
-
-  if (!grading) throw new Error("Grading not found");
-  return grading;
-}
-
-// ---------------------------------------------------------------------------
-// Candidates
-// ---------------------------------------------------------------------------
-
-/**
- * Enters a member for a grading at belt `targetBeltId`, which may be one or two
- * belts up - see `promotionTargets` in `@/lib/grading`. The geup inside that
- * belt is not decided here; the panel awards it at marking.
- *
- * Eligibility is re-checked against live attendance and dues for coach
- * guidance. A warning never prevents the coach from entering the candidate.
- */
-export async function registerGradingCandidate(data: {
-  gradingId: string;
-  userId: string;
-  targetBeltId: string;
-  overrideReason?: string;
-}) {
-  await requireGradingManager();
-  data = validate(z.object({ gradingId: recordId, userId: recordId, targetBeltId: z.string().min(1).max(50), overrideReason: reviewNote }).strict(), data);
-  const grading = await loadOpenGrading(data.gradingId);
-  if (grading.status === "published" || grading.status === "cancelled") {
-    throw new Error(`Candidates cannot be added to a ${grading.status} grading`);
-  }
-  if (grading.date !== lagosToday()) await requireOpenWindow();
-
-  const target = beltById(data.targetBeltId);
-  if (!target) throw new Error("Unknown target belt");
-
-  const context = await loadEligibilityContext(data.userId);
-  if (!context) throw new Error("Member not found");
-
-  // Eligibility is judged as at the grading date, not today - a candidate
-  // entered in advance must clear time-in-grade by the day they are examined.
-  const verdict = checkEligibility({
-    ...context,
-    target,
-    asOf: new Date(grading.date),
+/** Takes an examiner off the panel. Their marks stay on file but stop counting. */
+export async function removeExternalExaminer(inviteId: string, reason: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, inviteId);
+    reason = check(requiredReason, reason);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const [invite] = await tx
+        .select()
+        .from(gradingExaminerInvites)
+        .where(eq(gradingExaminerInvites.id, inviteId));
+      if (!invite) throw new ActionError("Examiner not found.");
+      await lockEditable(tx, invite.gradingId);
+      const now = new Date();
+      const [removed] = await tx
+        .update(gradingExaminerInvites)
+        .set({ removedAt: now, removedReason: reason, revokedAt: now, isChiefExaminer: false })
+        .where(and(eq(gradingExaminerInvites.id, inviteId), isNull(gradingExaminerInvites.removedAt)))
+        .returning({ id: gradingExaminerInvites.id });
+      if (!removed) throw new ActionError("This examiner has already been removed.");
+      const marked = await tx
+        .select({ candidateId: gradingExaminerMarks.candidateId })
+        .from(gradingExaminerMarks)
+        .where(eq(gradingExaminerMarks.inviteId, inviteId));
+      for (const { candidateId } of marked) await refreshResult(tx, candidateId);
+      await record(tx, {
+        gradingId: invite.gradingId,
+        actor,
+        action: "examiner_removed",
+        summary: `Removed examiner ${invite.examinerName}: ${reason}. Their marks for ${marked.length} candidate(s) no longer count.`,
+      });
+    });
+    revalidateGrading();
+    return {};
   });
-
-  const override = data.overrideReason?.trim();
-
-  if (!verdict.promotion) {
-    // Not a permitted promotion at all. No override covers this: there is no
-    // rank to award.
-    throw new Error(verdict.blockers.map((b) => b.message).join(" "));
-  }
-
-  const [existing] = await db
-    .select({ id: gradingCandidates.id })
-    .from(gradingCandidates)
-    .where(
-      and(
-        eq(gradingCandidates.gradingId, data.gradingId),
-        eq(gradingCandidates.userId, data.userId)
-      )
-    )
-    .limit(1);
-
-  if (existing) {
-    throw new Error(`${context.fullName} is already entered for this grading`);
-  }
-
-  const [created] = await db
-    .insert(gradingCandidates)
-    .values({
-      gradingId: data.gradingId,
-      userId: data.userId,
-      fromRank: context.currentRank.id,
-      toBelt: target.id,
-      eligibilityOverrideReason: verdict.eligible ? null : override || null,
-    })
-    .returning({ id: gradingCandidates.id });
-
-  await chargeCandidate(data.gradingId, data.userId);
-
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-  revalidatePath("/dashboard/coach/grading");
-  revalidatePath("/dashboard/payments");
-
-  return { id: created.id };
 }
 
-export async function removeGradingCandidate(candidateId: string) {
-  await requireGradingManager();
-
-  const candidate = await loadCandidate(candidateId);
-  if (candidate.gradingStatus === "published") {
-    throw new Error("A published result cannot be removed");
-  }
-
-  await db.delete(gradingCandidates).where(eq(gradingCandidates.id, candidateId));
-
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-}
-
-// ---------------------------------------------------------------------------
-// Self-nominations (student/alumni requests to be graded)
-// ---------------------------------------------------------------------------
-
-async function loadPendingRequest(requestId: string) {
-  validate(recordId, requestId);
-  const [request] = await db
-    .select()
-    .from(gradingRequests)
-    .where(eq(gradingRequests.id, requestId))
-    .limit(1);
-
-  if (!request) throw new Error("Request not found");
-  if (request.status !== "pending") throw new Error("This request has already been reviewed");
-  return request;
-}
-
-/**
- * Accepts a member's grading request by entering them into an existing
- * grading event - the same eligibility check and override path as entering a
- * candidate directly, since this is exactly that, just member-initiated.
- *
- * `amount`, if given, is the fee for this candidate specifically - it wins
- * over the grading's standard fee, so a coach can price this acceptance on
- * the spot instead of relying on (or waiting for) a fee set on the grading.
- */
-async function acceptGradingRequestCore(data: {
-  requestId: string;
-  gradingId: string;
-  overrideReason?: string;
-  amount?: string;
-}) {
-  const user = await requireGradingManager();
-  data = validate(z.object({ requestId: recordId, gradingId: recordId, overrideReason: reviewNote, amount: z.string().max(20).optional() }).strict(), data);
-  const amount = parseFee(data.amount);
-  const request = await loadPendingRequest(data.requestId);
-
-  const created = await registerGradingCandidate({
-    gradingId: data.gradingId,
-    userId: request.userId,
-    targetBeltId: request.targetBeltId,
-    overrideReason: data.overrideReason,
+/** Lets an examiner correct marks they have already submitted for one candidate. */
+export async function reopenExaminerMarks(markId: string, reason: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, markId);
+    reason = check(requiredReason, reason);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const [mark] = await tx
+        .select()
+        .from(gradingExaminerMarks)
+        .where(eq(gradingExaminerMarks.id, markId));
+      if (!mark) throw new ActionError("Marks not found.");
+      const { grading, candidate } = await lockCandidate(tx, mark.candidateId, user);
+      const [invite] = await tx
+        .select()
+        .from(gradingExaminerInvites)
+        .where(eq(gradingExaminerInvites.id, mark.inviteId));
+      if (!invite || invite.removedAt) throw new ActionError("This examiner has been removed.");
+      if (invite.expiresAt <= new Date()) {
+        throw new ActionError(
+          "This examiner's link has expired. Remove them and send a new invitation instead."
+        );
+      }
+      await tx
+        .update(gradingExaminerMarks)
+        .set({ locked: false })
+        .where(eq(gradingExaminerMarks.id, markId));
+      await record(tx, {
+        gradingId: grading.id,
+        candidateId: candidate.id,
+        actor,
+        action: "examiner_marks_reopened",
+        summary: `Reopened ${invite.examinerName}'s marks for ${candidate.name}: ${reason}`,
+      });
+    });
+    revalidateGrading();
+    return {};
   });
+}
 
-  if (amount) {
-    await chargeCandidateAmount(data.gradingId, request.userId, amount);
+function readMark(value: unknown, label: string): number | null {
+  if (value === null || value === undefined) return null;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > MAX_CRITERION_SCORE
+  ) {
+    throw new ActionError(`${label} must be a whole number from 0 to ${MAX_CRITERION_SCORE}.`);
   }
-
-  await db
-    .update(gradingRequests)
-    .set({
-      status: "accepted",
-      reviewedBy: user.id,
-      reviewedAt: new Date(),
-      gradingCandidateId: created.id,
-    })
-    .where(eq(gradingRequests.id, data.requestId));
-
-  revalidatePath("/dashboard/coach/grading");
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-  revalidatePath("/dashboard/grading");
-  revalidatePath("/dashboard/payments");
-  revalidatePath("/dashboard/student");
-  revalidatePath("/dashboard/alumni");
-}
-
-async function declineGradingRequestCore(requestId: string, reviewNote?: string) {
-  const user = await requireGradingManager();
-  if (reviewNote !== undefined && (typeof reviewNote !== "string" || reviewNote.length > 2000)) throw new Error("Review notes must be at most 2,000 characters.");
-  await loadPendingRequest(requestId);
-
-  await db
-    .update(gradingRequests)
-    .set({
-      status: "declined",
-      reviewedBy: user.id,
-      reviewedAt: new Date(),
-      reviewNote: reviewNote?.trim() || null,
-    })
-    .where(eq(gradingRequests.id, requestId));
-
-  revalidatePath("/dashboard/coach/grading");
-  revalidatePath("/dashboard/grading");
-  revalidatePath("/dashboard/student");
-  revalidatePath("/dashboard/alumni");
-}
-
-async function loadCandidate(candidateId: string) {
-  validate(recordId, candidateId);
-  const [row] = await db
-    .select({
-      id: gradingCandidates.id,
-      gradingId: gradingCandidates.gradingId,
-      userId: gradingCandidates.userId,
-      fromRank: gradingCandidates.fromRank,
-      toBelt: gradingCandidates.toBelt,
-      outcome: gradingCandidates.outcome,
-      gradingStatus: gradingEvents.status,
-      gradingDate: gradingEvents.date,
-    })
-    .from(gradingCandidates)
-    .innerJoin(gradingEvents, eq(gradingEvents.id, gradingCandidates.gradingId))
-    .where(eq(gradingCandidates.id, candidateId))
-    .limit(1);
-
-  if (!row) throw new Error("Candidate not found");
-  return row;
-}
-
-/** Resolves the stored rank and target belt back into a promotion. */
-function promotionForCandidate(fromRankId: string, toBeltId: string) {
-  const from = rankById(fromRankId);
-  const to = beltById(toBeltId);
-  if (!from || !to) {
-    throw new Error("This record refers to a rank or belt no longer on the ladder");
-  }
-  return buildPromotion(from, to);
+  return value;
 }
 
 export async function saveExternalExaminerMarks(data: {
@@ -669,441 +677,878 @@ export async function saveExternalExaminerMarks(data: {
   scores: CriterionScores;
   notes?: string;
 }) {
-  if (!(await requestRateLimit("examiner-marks", 120, 5 * 60_000)).allowed) throw new Error("Too many submissions. Please try again later.");
-  if (
-    !data ||
-    typeof data !== "object" ||
-    typeof data.token !== "string" ||
-    typeof data.candidateId !== "string" ||
-    !/^[a-f0-9]{64}$/i.test(data.token)
-  ) {
-    throw new Error("This examiner link is invalid or expired.");
-  }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.candidateId)) {
-    throw new Error("Choose a valid candidate.");
-  }
-
-  const [invite] = await db
-    .select({
-      id: gradingExaminerInvites.id,
-      gradingId: gradingExaminerInvites.gradingId,
-      expiresAt: gradingExaminerInvites.expiresAt,
-      revokedAt: gradingExaminerInvites.revokedAt,
-      gradingStatus: gradingEvents.status,
-    })
-    .from(gradingExaminerInvites)
-    .innerJoin(gradingEvents, eq(gradingEvents.id, gradingExaminerInvites.gradingId))
-    .where(
-      and(
-        eq(gradingExaminerInvites.tokenHash, hashToken(data.token)),
-        isNull(gradingExaminerInvites.revokedAt),
-        gt(gradingExaminerInvites.expiresAt, new Date())
-      )
-    )
-    .limit(1);
-
-  if (
-    !invite ||
-    invite.revokedAt ||
-    invite.expiresAt <= new Date() ||
-    invite.gradingStatus === "published" ||
-    invite.gradingStatus === "cancelled"
-  ) {
-    throw new Error("This examiner link is invalid, expired, or closed.");
-  }
-
-  const [candidate] = await db
-    .select({
-      id: gradingCandidates.id,
-      fromRank: gradingCandidates.fromRank,
-      toBelt: gradingCandidates.toBelt,
-      outcome: gradingCandidates.outcome,
-    })
-    .from(gradingCandidates)
-    .where(
-      and(
-        eq(gradingCandidates.id, data.candidateId),
-        eq(gradingCandidates.gradingId, invite.gradingId)
-      )
-    )
-    .limit(1);
-
-  if (!candidate) throw new Error("This candidate is not part of the invited grading.");
-  if (candidate.outcome === "absent" || candidate.outcome === "withdrawn") {
-    throw new Error("Marks cannot be submitted for an absent or withdrawn candidate.");
-  }
-
-  promotionForCandidate(candidate.fromRank, candidate.toBelt);
-  if (!data.scores || typeof data.scores !== "object" || Array.isArray(data.scores)) {
-    throw new Error("Enter marks before submitting.");
-  }
-
-  const scores: CriterionScores = {};
-  let hasScore = false;
-  for (const criterion of criteriaFor()) {
-    const value = data.scores[criterion.id];
-    if (value === null || value === undefined) {
-      scores[criterion.id] = null;
-      continue;
+  return toResult(async () => {
+    if (!(await requestRateLimit("examiner-marks", 120, 5 * 60_000)).allowed) {
+      throw new ActionError("Too many submissions. Please try again later.");
     }
-    if (
-      typeof value !== "number" ||
-      !Number.isInteger(value) ||
-      value < 0 ||
-      value > MAX_CRITERION_SCORE
-    ) {
-      throw new Error(
-        `${criterion.label} marks must be a whole number from 0 to ${MAX_CRITERION_SCORE}.`
-      );
+    if (!data || typeof data !== "object" || !/^[a-f0-9]{64}$/i.test(String(data.token))) {
+      throw new ActionError("This examiner link is invalid or expired.");
     }
-    scores[criterion.id] = value;
-    hasScore = true;
-  }
+    check(recordId, data.candidateId);
+    if (!data.scores || typeof data.scores !== "object" || Array.isArray(data.scores)) {
+      throw new ActionError("Enter marks before submitting.");
+    }
+    const notes =
+      check(z.string().trim().max(5000, "Notes must be 5,000 characters or fewer.").optional(), data.notes) || null;
 
-  if (data.notes !== undefined && typeof data.notes !== "string") {
-    throw new Error("Examiner notes must be text.");
-  }
-  if (data.notes && data.notes.length > 5000) {
-    throw new Error("Examiner notes must be 5,000 characters or fewer.");
-  }
-  if (!hasScore) throw new Error("Enter at least one mark before submitting.");
-  const notes = data.notes?.trim() || null;
+    const submittedAt = await db.transaction(async (tx) => {
+      const [found] = await tx
+        .select({ gradingId: gradingExaminerInvites.gradingId })
+        .from(gradingExaminerInvites)
+        .where(eq(gradingExaminerInvites.tokenHash, hashToken(data.token)));
+      if (!found) throw new ActionError("This examiner link is invalid, expired, or closed.");
+      const grading = await lockEditable(tx, found.gradingId);
+      // Read after the lock, so a link removed a moment ago is not honoured.
+      const [invite] = await tx
+        .select()
+        .from(gradingExaminerInvites)
+        .where(
+          and(
+            eq(gradingExaminerInvites.tokenHash, hashToken(data.token)),
+            isNull(gradingExaminerInvites.revokedAt),
+            gt(gradingExaminerInvites.expiresAt, new Date())
+          )
+        );
+      if (!invite) throw new ActionError("This examiner link is invalid, expired, or closed.");
 
+      const candidate = await findCandidate(tx, data.candidateId);
+      if (candidate.gradingId !== grading.id) {
+        throw new ActionError("This candidate is not part of the invited grading.");
+      }
+      if (candidate.outcome === "absent" || candidate.outcome === "withdrawn") {
+        throw new ActionError("Marks cannot be submitted for an absent or withdrawn candidate.");
+      }
 
-const submittedAt = new Date();
+      const scores: CriterionScores = {};
+      for (const criterion of criteriaFor(candidate.notExamined)) {
+        const mark = readMark(data.scores[criterion.id], criterion.label);
+        if (mark === null) throw new ActionError(`Enter a mark for ${criterion.label}.`);
+        scores[criterion.id] = mark;
+      }
 
-const examinerScores = {
-  scorePoomsae: scores.poomsae ?? null,
-  scoreKyorugi: scores.kyorugi ?? null,
-  scoreKyukpa: scores.kyukpa ?? null,
-  scoreHoshinsul: scores.hoshinsul ?? null,
-  scoreTheory: scores.theory ?? null,
-  scoreHandTechniques: scores.handTechniques ?? null,
-  scoreKicks: scores.kicks ?? null,
-  scoreStances: scores.stances ?? null,
-  scoreCombinations: scores.combinations ?? null,
-};
-
-await db
-  .insert(gradingExaminerMarks)
-  .values({
-    inviteId: invite.id,
-    candidateId: candidate.id,
-    ...examinerScores,
-    notes,
-    submittedAt,
-  })
-  .onConflictDoUpdate({
-    target: [
-      gradingExaminerMarks.inviteId,
-      gradingExaminerMarks.candidateId,
-    ],
-    set: {
-      ...examinerScores,
-      notes,
-      submittedAt,
-    },
+      const [existing] = await tx
+        .select()
+        .from(gradingExaminerMarks)
+        .where(
+          and(
+            eq(gradingExaminerMarks.inviteId, invite.id),
+            eq(gradingExaminerMarks.candidateId, candidate.id)
+          )
+        );
+      if (existing?.locked) {
+        throw new ActionError(
+          "These marks are already submitted. Ask the coach to reopen them if they need correcting."
+        );
+      }
+      const now = new Date();
+      const values = { ...technicalColumns(scores), notes, submittedAt: now, locked: true };
+      if (existing) {
+        await tx.update(gradingExaminerMarks).set(values).where(eq(gradingExaminerMarks.id, existing.id));
+      } else {
+        await tx
+          .insert(gradingExaminerMarks)
+          .values({ inviteId: invite.id, candidateId: candidate.id, ...values });
+      }
+      await refreshResult(tx, candidate.id);
+      await markStarted(tx, grading);
+      await record(tx, {
+        gradingId: grading.id,
+        candidateId: candidate.id,
+        actor: { id: null, name: `${invite.examinerName} (examiner)` },
+        action: "examiner_marks",
+        summary: `${existing ? "Corrected" : "Submitted"} marks for ${candidate.name}`,
+        details: { before: existing ? technicalScores(existing) : null, after: scores },
+      });
+      return now;
+    });
+    revalidateGrading();
+    return { submittedAt: submittedAt.toISOString() };
   });
-
-  if (invite.gradingStatus === "scheduled") {
-    await db
-      .update(gradingEvents)
-      .set({ status: "in_progress" })
-      .where(eq(gradingEvents.id, invite.gradingId));
-  }
-
-  return { submittedAt: submittedAt.toISOString() };
 }
 
-/** Saves individual marks and the coach's manual decision. */
-export async function saveCandidateScores(data: {
-  candidateId: string;
-  scores: CriterionScores;
-  behaviouralScores?: BehaviouralScores;
-  outcome: GradingDecision;
-  examinerNotes?: string;
-  awardedRankId?: string | null;
-}) {
-  const user = await requireGradingManager();
-  if (
-    !data ||
-    typeof data !== "object" ||
-    typeof data.candidateId !== "string" ||
-    !data.scores ||
-    typeof data.scores !== "object" ||
-    Array.isArray(data.scores)
-  ) {
-    throw new Error("Provide valid candidate marks and a result.");
-  }
+/** The first marks entered move a grading off "scheduled". */
+async function markStarted(tx: Tx, grading: { id: string; status: string }) {
+  if (grading.status !== "scheduled") return;
+  await tx.update(gradingEvents).set({ status: "in_progress" }).where(eq(gradingEvents.id, grading.id));
+}
 
-  const candidate = await loadCandidate(data.candidateId);
-  if (candidate.gradingStatus === "published") {
-    throw new Error("A published grading can no longer be marked");
-  }
-  if (candidate.gradingStatus === "cancelled") {
-    throw new Error("This grading was cancelled");
-  }
-  if (candidate.outcome === "absent" || candidate.outcome === "withdrawn") {
-    throw new Error(
-      "This candidate is marked absent or withdrawn. Reinstate them before entering marks."
-    );
-  }
+// ---------------------------------------------------------------------------
+// Candidates
+// ---------------------------------------------------------------------------
 
-  if (!isGradingDecision(data.outcome)) {
-    throw new Error("Choose a valid grading result.");
+type Entry = {
+  gradingId: string;
+  userId: string;
+  targetBeltId: string;
+  overrideReason?: string;
+};
+
+/**
+ * Checks a member against the entry requirements as at the grading date. One
+ * who falls short can only go in with a written reason.
+ */
+async function prepareEntry(data: Entry, user: { id: string }) {
+  if (data.userId === user.id) {
+    throw new ActionError("You cannot enter yourself. Ask another coach or admin.");
   }
-  if (data.examinerNotes !== undefined && typeof data.examinerNotes !== "string") {
-    throw new Error("Examiner notes must be text.");
+  const target = beltById(data.targetBeltId);
+  if (!target) throw new ActionError("Unknown target belt");
+
+  const [[account], [grading], context] = await Promise.all([
+    db.select({ role: users.role }).from(users).where(eq(users.id, data.userId)),
+    db.select().from(gradingEvents).where(eq(gradingEvents.id, data.gradingId)),
+    loadEligibilityContext(data.userId),
+  ]);
+  if (!account || !context) throw new ActionError("Member not found");
+  if (!(MEMBER_ROLES as readonly string[]).includes(account.role)) {
+    throw new ActionError("Only club members can be entered for a grading.");
   }
+  if (!grading) throw new ActionError("Grading not found");
+  if (grading.date !== lagosToday()) await requireOpenWindow();
 
-  const promotion = promotionForCandidate(candidate.fromRank, candidate.toBelt);
-  const examined = criteriaFor().map((c) => c.id);
-
-  const scores: CriterionScores = {};
-  for (const id of examined) {
-    const value = data.scores[id];
-    if (value === null || value === undefined) {
-      scores[id] = null;
-      continue;
-    }
-    if (
-      typeof value !== "number" ||
-      !Number.isInteger(value) ||
-      value < 0 ||
-      value > MAX_CRITERION_SCORE
-    ) {
-      throw new Error(`${id} marks must be a whole number from 0 to ${MAX_CRITERION_SCORE}.`);
-    }
-    scores[id] = value;
+  const verdict = checkEligibility({ ...context, target, asOf: new Date(grading.date) });
+  if (!verdict.promotion) {
+    // Not a permitted promotion at all, so there is no rank to award.
+    throw new ActionError(verdict.blockers.map((b) => b.message).join(" "));
   }
-
-  const behaviouralScores: BehaviouralScores = {};
-  const suppliedBehavioural = data.behaviouralScores ?? {};
-  for (const criterion of BEHAVIOURAL_CRITERIA) {
-    const value = suppliedBehavioural[criterion.id];
-    if (value === null || value === undefined) {
-      behaviouralScores[criterion.id] = null;
-      continue;
-    }
-    if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > MAX_CRITERION_SCORE) {
-      throw new Error(`${criterion.label} must be a whole number from 0 to ${MAX_CRITERION_SCORE}.`);
-    }
-    behaviouralScores[criterion.id] = value;
-  }
-
-  let awardedRank: string | null = null;
-  if (isPromoting(data.outcome)) {
-    const chosen = data.awardedRankId
-      ? promotion.awardable.find((r) => r.id === data.awardedRankId)
-      : undefined;
-
-    if (!chosen) {
-      throw new Error(
-        `Choose the grade to award within ${promotion.to.name}: ${promotion.awardable
-          .map((r) => r.grade)
-          .join(", ")}.`
+  let reason: string | null = null;
+  if (!verdict.eligible) {
+    const given = requiredReason.safeParse(data.overrideReason ?? "");
+    if (!given.success) {
+      throw new ActionError(
+        `${context.fullName} does not meet the requirements: ${verdict.blockers
+          .map((b) => b.message)
+          .join(" ")} Give a reason to enter them anyway.`
       );
     }
-    awardedRank = chosen.id;
+    reason = given.data;
   }
+  return { context, target, reason };
+}
 
-  if (data.examinerNotes !== undefined && (typeof data.examinerNotes !== "string" || data.examinerNotes.length > 5000)) {
-    throw new Error("Examiner notes must be 5,000 characters or fewer.");
+async function insertCandidate(
+  tx: Tx,
+  data: Entry,
+  { context, target, reason }: Awaited<ReturnType<typeof prepareEntry>>,
+  actor: Actor
+) {
+  const [created] = await tx
+    .insert(gradingCandidates)
+    .values({
+      gradingId: data.gradingId,
+      userId: data.userId,
+      fromRank: context.currentRank.id,
+      toBelt: target.id,
+      eligibilityOverrideReason: reason,
+      notExamined: defaultNotExamined(context.currentRank),
+    })
+    .onConflictDoNothing()
+    .returning({ id: gradingCandidates.id });
+  if (!created) throw new ActionError(`${context.fullName} is already entered for this grading`);
+  await record(tx, {
+    gradingId: data.gradingId,
+    candidateId: created.id,
+    actor,
+    action: "entered",
+    summary: `Entered ${context.fullName} for ${targetLabel(context.currentRank, target)}${reason ? `. Requirements not met; reason: ${reason}` : ""}`,
+  });
+  return created.id;
+}
+
+/** Enters a member for a grading at one of their `promotionTargets`. */
+export async function registerGradingCandidate(data: Entry) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    data = check(
+      z
+        .object({
+          gradingId: recordId,
+          userId: recordId,
+          targetBeltId: z.string().min(1).max(50),
+          overrideReason: reviewNote,
+        })
+        .strict(),
+      data
+    );
+    const entry = await prepareEntry(data, user);
+    const actor = await actorFor(user);
+    const id = await db.transaction(async (tx) => {
+      const grading = await lockEditable(tx, data.gradingId);
+      const candidateId = await insertCandidate(tx, data, entry, actor);
+      await chargeGradingFee(tx, {
+        gradingId: grading.id,
+        title: grading.title,
+        userId: data.userId,
+        amount: grading.fee,
+      });
+      return candidateId;
+    });
+    revalidateGrading();
+    return { id };
+  });
+}
+
+/** Undoes an entry made by mistake. Once marks exist, use "withdrawn" instead. */
+export async function removeGradingCandidate(candidateId: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const { grading, candidate } = await lockCandidate(tx, candidateId, user);
+      const [examinerMark] = await tx
+        .select({ id: gradingExaminerMarks.id })
+        .from(gradingExaminerMarks)
+        .where(eq(gradingExaminerMarks.candidateId, candidateId))
+        .limit(1);
+      const ownMarks = [
+        ...Object.values(technicalScores(candidate)),
+        ...Object.values(behaviouralScores(candidate)),
+      ];
+      if (examinerMark || ownMarks.some((mark) => mark !== null)) {
+        throw new ActionError(
+          "This candidate already has marks. Set them as withdrawn so the record is kept."
+        );
+      }
+      const kept = await voidGradingFee(tx, { gradingId: grading.id, userId: candidate.userId });
+      await tx.delete(gradingCandidates).where(eq(gradingCandidates.id, candidateId));
+      await record(tx, {
+        gradingId: grading.id,
+        candidateId,
+        actor,
+        action: "removed",
+        summary: `Removed ${candidate.name}${kept ? ". Their paid or claimed fee needs the Treasurer" : ""}`,
+      });
+    });
+    revalidateGrading();
+    return {};
+  });
+}
+
+/** Records why results can go out while one candidate still owes the fee. */
+export async function allowUnpaidFee(candidateId: string, reason: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    reason = check(requiredReason, reason);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const { grading, candidate } = await lockCandidate(tx, candidateId, user);
+      await tx
+        .update(gradingCandidates)
+        .set({ feeNote: reason })
+        .where(eq(gradingCandidates.id, candidateId));
+      await record(tx, {
+        gradingId: grading.id,
+        candidateId,
+        actor,
+        action: "fee_allowed",
+        summary: `Allowed ${candidate.name}'s result to go out with the fee still owing: ${reason}`,
+      });
+    });
+    revalidateGrading();
+    return {};
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Self-nominations (member requests to be graded)
+// ---------------------------------------------------------------------------
+
+async function lockPendingRequest(tx: Tx, requestId: string) {
+  const [request] = await tx
+    .select()
+    .from(gradingRequests)
+    .where(eq(gradingRequests.id, requestId))
+    .for("update");
+  if (!request) throw new ActionError("Request not found");
+  if (request.status !== "pending") {
+    throw new ActionError("This request has already been reviewed");
   }
-await db
-  .update(gradingCandidates)
-  .set({
-    // Technical scores
-    scorePoomsae: scores.poomsae ?? null,
-    scoreKyorugi: scores.kyorugi ?? null,
-    scoreKyukpa: scores.kyukpa ?? null,
-    scoreHoshinsul: scores.hoshinsul ?? null,
-    scoreTheory: scores.theory ?? null,
-    scoreHandTechniques: scores.handTechniques ?? null,
-    scoreKicks: scores.kicks ?? null,
-    scoreStances: scores.stances ?? null,
-    scoreCombinations: scores.combinations ?? null,
-
-    // Behavioural scores
-    scoreCourtesy: behaviouralScores.courtesy ?? null,
-    scoreConduct: behaviouralScores.conduct ?? null,
-    scoreLeadership: behaviouralScores.leadership ?? null,
-    scoreAttitude: behaviouralScores.attitude ?? null,
-    scoreAttendance: behaviouralScores.attendance ?? null,
-
-    totalScore: null,
-    outcome: data.outcome,
-    awardedRank,
-    examinerNotes: data.examinerNotes?.trim() || null,
-    examinedBy: user.id,
-    examinedAt: new Date(),
-  })
-    .where(eq(gradingCandidates.id, data.candidateId));
-
-  // First marks entered move the grading off "scheduled".
-  if (candidate.gradingStatus === "scheduled") {
-    await db
-      .update(gradingEvents)
-      .set({ status: "in_progress" })
-      .where(eq(gradingEvents.id, candidate.gradingId));
-  }
-
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-
-  return { outcome: data.outcome, awardedRank };
+  return request;
 }
 
 /**
- * Marks a candidate absent or withdrawn, or puts them back in the running.
- * Both states clear any marks already entered - a candidate who did not test
- * has no score, and leaving one behind would misreport the panel's record.
+ * Accepts a member's request by entering them into a grading, under the same
+ * checks as entering them directly.
+ *
+ * The fee raised with the request is carried over, so there is only ever one
+ * charge. `amount`, if given, replaces it while it is still unpaid.
+ */
+async function acceptGradingRequestCore(data: {
+  requestId: string;
+  gradingId: string;
+  overrideReason?: string;
+  amount?: string;
+}) {
+  const user = await requireGradingManager();
+  data = check(
+    z
+      .object({
+        requestId: recordId,
+        gradingId: recordId,
+        overrideReason: reviewNote,
+        amount: z.string().max(20).optional(),
+      })
+      .strict(),
+    data
+  );
+  const amount = parseFee(data.amount);
+  const [request] = await db
+    .select()
+    .from(gradingRequests)
+    .where(eq(gradingRequests.id, data.requestId));
+  if (!request) throw new ActionError("Request not found");
+  const entry = {
+    gradingId: data.gradingId,
+    userId: request.userId,
+    targetBeltId: request.targetBeltId,
+    overrideReason: data.overrideReason,
+  };
+  const prepared = await prepareEntry(entry, user);
+  const actor = await actorFor(user);
+
+  await db.transaction(async (tx) => {
+    const grading = await lockEditable(tx, data.gradingId);
+    await lockPendingRequest(tx, data.requestId);
+    const candidateId = await insertCandidate(tx, entry, prepared, actor);
+    await chargeGradingFee(tx, {
+      gradingId: grading.id,
+      title: grading.title,
+      userId: request.userId,
+      requestId: request.id,
+      amount: amount ?? grading.fee,
+    });
+    await tx
+      .update(gradingRequests)
+      .set({
+        status: "accepted",
+        reviewedBy: user.id,
+        reviewedAt: new Date(),
+        gradingId: grading.id,
+        gradingCandidateId: candidateId,
+      })
+      .where(eq(gradingRequests.id, data.requestId));
+  });
+  revalidateGrading();
+  return {};
+}
+
+async function declineGradingRequestCore(requestId: string, note?: string) {
+  const user = await requireGradingManager();
+  check(recordId, requestId);
+  const reason = check(reviewNote, note) || null;
+  await db.transaction(async (tx) => {
+    const request = await lockPendingRequest(tx, requestId);
+    if (request.userId === user.id) {
+      throw new ActionError("You cannot review your own request. Ask another coach or admin.");
+    }
+    await voidGradingFee(tx, { requestId });
+    await tx
+      .update(gradingRequests)
+      .set({
+        status: "declined",
+        reviewedBy: user.id,
+        reviewedAt: new Date(),
+        reviewNote: reason,
+      })
+      .where(eq(gradingRequests.id, requestId));
+  });
+  revalidateGrading();
+  return {};
+}
+
+// ---------------------------------------------------------------------------
+// Marking
+// ---------------------------------------------------------------------------
+
+const decisionInput = z.enum(["pass", "fail"]).nullish();
+const DECISION_NEEDS_REMARK = "The decision goes against the marks, so say why in the remarks.";
+
+/**
+ * Lets whoever is approving the results change a candidate's pass or fail
+ * without sending the whole grading back. The marks stay as they are.
+ */
+export async function decideCandidateResult(data: {
+  candidateId: string;
+  decision: Decision | null;
+  awardedRankId?: string | null;
+  examinerNotes?: string;
+}) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    data = check(
+      z
+        .object({
+          candidateId: recordId,
+          decision: decisionInput.transform((value) => value ?? null),
+          awardedRankId: z.string().max(30).nullish(),
+          examinerNotes: z.string().trim().max(5000, "Remarks must be 5,000 characters or fewer.").optional(),
+        })
+        .strict(),
+      data
+    );
+    const actor = await actorFor(user);
+    const outcome = await db.transaction(async (tx) => {
+      const { gradingId } = await findCandidate(tx, data.candidateId);
+      const grading = await lockGrading(tx, gradingId);
+      const before = await findCandidate(tx, data.candidateId);
+      if (grading.status !== "in_progress" || !grading.submittedAt) {
+        throw new ActionError("This grading is not awaiting approval.");
+      }
+      if (grading.submittedBy === user.id) {
+        throw new ActionError("You sent these results, so another coach or admin decides from here.");
+      }
+      if (before.userId === user.id) {
+        throw new ActionError("You cannot decide your own result. Ask another coach or admin.");
+      }
+      if (before.outcome === "absent" || before.outcome === "withdrawn") {
+        throw new ActionError("This candidate did not sit the grading.");
+      }
+      const panel = await loadGradingPanel(gradingId, tx);
+      const awardable = panel?.candidates.find((c) => c.id === before.id)?.promotion?.awardable ?? [];
+      const award =
+        awardable.length === 1 ? awardable[0].id : data.awardedRankId || before.awardedRank;
+      const notes = data.examinerNotes || null;
+      await tx
+        .update(gradingCandidates)
+        .set({ decision: data.decision, awardedRank: award, examinerNotes: notes })
+        .where(eq(gradingCandidates.id, before.id));
+      const result = await refreshResult(tx, before.id);
+      if (!result?.band) throw new ActionError("This candidate's marks are not finished.");
+      if (decisionDiffers(result.band, data.decision) && !notes) {
+        throw new ActionError(DECISION_NEEDS_REMARK);
+      }
+      if (isPromoting(result.outcome) && !awardable.some((rank) => rank.id === award)) {
+        throw new ActionError("Choose the grade to award.");
+      }
+      await record(tx, {
+        gradingId,
+        candidateId: before.id,
+        actor,
+        action: "decision",
+        summary: `Changed ${before.name} from "${OUTCOME_LABELS[before.outcome]}" to "${OUTCOME_LABELS[result.outcome]}" (${result.percentage}%)`,
+        details: {
+          before: { decision: before.decision, awardedRank: before.awardedRank, examinerNotes: before.examinerNotes },
+          after: { decision: data.decision, awardedRank: award, examinerNotes: notes },
+        },
+      });
+      return result.outcome;
+    });
+    revalidateGrading();
+    return { outcome };
+  });
+}
+
+/**
+ * Saves the club panel's marks. The result is worked out from them, but the
+ * coach or admin has the final say: a `decision` of pass or fail stands whatever
+ * the marks come to. Part-filled marks can be saved and finished later.
+ */
+export async function saveCandidateScores(data: {
+  candidateId: string;
+  scores: CriterionScores;
+  behaviouralScores: BehaviouralScores;
+  notExamined?: string[];
+  decision?: Decision | null;
+  examinerNotes?: string;
+  awardedRankId?: string | null;
+}) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !data.scores ||
+      typeof data.scores !== "object" ||
+      !data.behaviouralScores ||
+      typeof data.behaviouralScores !== "object"
+    ) {
+      throw new ActionError("Provide valid candidate marks.");
+    }
+    const notes =
+      check(z.string().trim().max(5000, "Remarks must be 5,000 characters or fewer.").optional(), data.examinerNotes) || null;
+    const notExamined = [...new Set(check(z.array(z.string().max(30)).max(9).optional(), data.notExamined) ?? [])];
+    if (notExamined.some((id) => !OPTIONAL_CRITERIA.includes(id as GradingCriterionId))) {
+      throw new ActionError("Only self-defence, sparring and breaking can be left out.");
+    }
+    const decision = check(decisionInput, data.decision) ?? null;
+
+    const scores: CriterionScores = {};
+    for (const criterion of GRADING_CRITERIA) {
+      scores[criterion.id] = notExamined.includes(criterion.id)
+        ? null
+        : readMark(data.scores[criterion.id], criterion.label);
+    }
+    const behaviour: BehaviouralScores = {};
+    for (const criterion of BEHAVIOURAL_CRITERIA) {
+      behaviour[criterion.id] = readMark(data.behaviouralScores[criterion.id], criterion.label);
+    }
+
+    const actor = await actorFor(user);
+    const saved = await db.transaction(async (tx) => {
+      const { grading, candidate } = await lockCandidate(tx, data.candidateId, user);
+      if (candidate.outcome === "absent" || candidate.outcome === "withdrawn") {
+        throw new ActionError(
+          "This candidate is marked absent or withdrawn. Reinstate them before entering marks."
+        );
+      }
+      const panel = await loadGradingPanel(grading.id, tx);
+      const promotion = panel?.candidates.find((c) => c.id === candidate.id)?.promotion;
+      if (!promotion) throw new ActionError("This entry refers to a rank no longer on the ladder.");
+      const award =
+        promotion.awardable.length === 1
+          ? promotion.awardable[0].id
+          : data.awardedRankId || null;
+      if (award && !promotion.awardable.some((rank) => rank.id === award)) {
+        throw new ActionError("Choose one of the grades this candidate is testing for.");
+      }
+
+      const change = {
+        ...technicalColumns(scores),
+        ...behaviouralColumns(behaviour),
+        notExamined,
+        decision,
+        examinerNotes: notes,
+        awardedRank: award,
+      };
+      const before = Object.fromEntries(
+        Object.keys(change).map((key) => [key, candidate[key as keyof typeof change]])
+      );
+      await tx
+        .update(gradingCandidates)
+        .set({ ...change, examinedBy: user.id, examinedAt: new Date() })
+        .where(eq(gradingCandidates.id, candidate.id));
+      const result = await refreshResult(tx, candidate.id);
+      if (decisionDiffers(result?.band ?? null, decision) && !notes) {
+        throw new ActionError(DECISION_NEEDS_REMARK);
+      }
+      await markStarted(tx, grading);
+      await record(tx, {
+        gradingId: grading.id,
+        candidateId: candidate.id,
+        actor,
+        action: "marks",
+        summary: `Saved marks for ${candidate.name}${result?.percentage != null ? ` (${result.percentage}%${decision ? `, decided: ${OUTCOME_LABELS[result.outcome]}` : ""})` : " (not finished)"}`,
+        details: { before, after: change },
+      });
+      return { outcome: result?.outcome ?? "pending", percentage: result?.percentage ?? null };
+    });
+    revalidateGrading();
+    return saved;
+  });
+}
+
+/**
+ * Marks a candidate absent or withdrawn, or puts them back in. Any marks stay
+ * on file, so a mis-click can be undone, but they do not count meanwhile.
  */
 export async function setCandidateAttendance(
   candidateId: string,
   state: "absent" | "withdrawn" | "reinstate"
 ) {
-  await requireGradingManager();
-  if (!["absent", "withdrawn", "reinstate"].includes(state)) {
-    throw new Error("Choose a valid candidate attendance state.");
-  }
-
-  const candidate = await loadCandidate(candidateId);
-  if (candidate.gradingStatus === "published") {
-    throw new Error("A published grading can no longer be changed");
-  }
-  if (candidate.gradingStatus === "cancelled") {
-    throw new Error("This grading was cancelled");
-  }
-
-await db
-  .update(gradingCandidates)
-  .set({
-    outcome: state === "reinstate" ? "pending" : state,
-    awardedRank: null,
-
-    // Technical scores
-    scoreBasics: null, // Legacy field
-    scorePoomsae: null,
-    scoreKyorugi: null,
-    scoreKyukpa: null,
-    scoreHoshinsul: null,
-    scoreTheory: null,
-    scoreHandTechniques: null,
-    scoreKicks: null,
-    scoreStances: null,
-    scoreCombinations: null,
-
-    // Current behavioural scores
-    scoreCourtesy: null,
-    scoreConduct: null,
-    scoreLeadership: null,
-    scoreAttitude: null,
-    scoreAttendance: null,
-    
-    totalScore: null,
-    examinerNotes: null,
-    examinedAt: null,
-    examinedBy: null,
-  })
-  .where(eq(gradingCandidates.id, candidateId));
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(z.enum(["absent", "withdrawn", "reinstate"]), state);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const { grading, candidate } = await lockCandidate(tx, candidateId, user);
+      await tx
+        .update(gradingCandidates)
+        .set({ outcome: state === "reinstate" ? "pending" : state, totalScore: null })
+        .where(eq(gradingCandidates.id, candidateId));
+      if (state === "reinstate") {
+        await refreshResult(tx, candidateId);
+        if (candidate.outcome === "withdrawn") {
+          await chargeGradingFee(tx, {
+            gradingId: grading.id,
+            title: grading.title,
+            userId: candidate.userId,
+            amount: grading.fee,
+          });
+        }
+      }
+      if (state === "withdrawn") {
+        await voidGradingFee(tx, { gradingId: grading.id, userId: candidate.userId });
+      }
+      await record(tx, {
+        gradingId: grading.id,
+        candidateId,
+        actor,
+        action: state,
+        summary: state === "reinstate" ? `Reinstated ${candidate.name}` : `${candidate.name} set as ${state}`,
+      });
+    });
+    revalidateGrading();
+    return {};
+  });
 }
 
 // ---------------------------------------------------------------------------
-// Publishing
+// Approval and publishing
 // ---------------------------------------------------------------------------
 
+/** Finishes marking and locks it until a second person approves the results. */
+async function submitGradingForApprovalCore(gradingId: string) {
+  const user = await requireGradingManager();
+  check(recordId, gradingId);
+  const actor = await actorFor(user);
+  await db.transaction(async (tx) => {
+    await lockEditable(tx, gradingId);
+    const panel = await loadGradingPanel(gradingId, tx);
+    if (panel!.problems.length > 0) throw new ActionError(panel!.problems.join(" "));
+    await tx
+      .update(gradingEvents)
+      .set({ submittedBy: user.id, submittedAt: new Date(), status: "in_progress" })
+      .where(eq(gradingEvents.id, gradingId));
+    await record(tx, {
+      gradingId,
+      actor,
+      action: "submitted",
+      summary: "Finished marking and sent the results for approval",
+    });
+  });
+  revalidateGrading();
+  return {};
+}
+
+export async function returnGradingForMarking(gradingId: string, reason: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, gradingId);
+    reason = check(requiredReason, reason);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const grading = await lockGrading(tx, gradingId);
+      if (grading.status !== "in_progress" || !grading.submittedAt) {
+        throw new ActionError("This grading is not awaiting approval.");
+      }
+      await tx
+        .update(gradingEvents)
+        .set({ submittedBy: null, submittedAt: null })
+        .where(eq(gradingEvents.id, gradingId));
+      await record(tx, {
+        gradingId,
+        actor,
+        action: "returned",
+        summary: `Sent back for marking: ${reason}`,
+      });
+    });
+    revalidateGrading();
+    return {};
+  });
+}
+
+/** Moves a member's profile to `rank`, remembering what it said before. */
+async function applyPromotion(
+  tx: Tx,
+  candidate: { id: string; userId: string },
+  rank: Rank,
+  gradingDate: string
+): Promise<boolean> {
+  const [profile] = await tx
+    .select({ beltGrade: memberProfiles.beltGrade, rankAttainedAt: memberProfiles.rankAttainedAt })
+    .from(memberProfiles)
+    .where(eq(memberProfiles.userId, candidate.userId))
+    .for("update");
+  // Never demote: the belt may have moved on through a later grading or a
+  // manual correction. The result still stands on the grading record.
+  if (!profile || resolveRank(profile.beltGrade).rank.order >= rank.order) return false;
+  await tx
+    .update(memberProfiles)
+    .set({ beltGrade: beltGradeText(rank), rankAttainedAt: gradingDate })
+    .where(eq(memberProfiles.userId, candidate.userId));
+  await tx
+    .update(gradingCandidates)
+    .set({
+      previousBeltGrade: profile.beltGrade,
+      previousRankAttainedAt: profile.rankAttainedAt,
+      promotionAppliedAt: new Date(),
+    })
+    .where(eq(gradingCandidates.id, candidate.id));
+  return true;
+}
+
 /**
- * Closes a grading and applies its promotions.
- *
- * Publishing is the only thing that changes a member's belt, and it happens
- * once: every candidate must be resolved first (marked, absent, or withdrawn),
- * and a published grading is read-only afterwards. Candidates see nothing until
- * this runs, so the panel can revise a mark without a member having seen it.
+ * Approves a grading: freezes every report card, applies the promotions and
+ * lets members see their results. It all happens or none of it does. The
+ * approver must not be the person who sent it, nor one of the candidates.
  */
 async function publishGradingCore(gradingId: string) {
   const user = await requireGradingManager();
+  check(recordId, gradingId);
+  const actor = await actorFor(user);
 
-  const grading = await loadOpenGrading(gradingId);
-  if (grading.status === "published") throw new Error("This grading is already published");
-  if (grading.status === "cancelled") throw new Error("This grading was cancelled");
+  const result = await db.transaction(async (tx) => {
+    const grading = await lockGrading(tx, gradingId);
+    if (grading.status === "published") throw new ActionError("This grading is already published");
+    if (grading.status === "cancelled") throw new ActionError("This grading was cancelled");
+    if (!grading.submittedAt) {
+      throw new ActionError("Send the results for approval before publishing them.");
+    }
+    if (grading.submittedBy === user.id) {
+      throw new ActionError("You sent these results, so another coach or admin has to approve them.");
+    }
+    const panel = (await loadGradingPanel(gradingId, tx))!;
+    if (panel.candidates.some((c) => c.userId === user.id)) {
+      throw new ActionError("You are a candidate in this grading, so someone else has to approve it.");
+    }
+    if (panel.problems.length > 0) throw new ActionError(panel.problems.join(" "));
 
-  const candidates = await db
-    .select()
-    .from(gradingCandidates)
-    .where(eq(gradingCandidates.gradingId, gradingId));
-
-  if (candidates.length === 0) {
-    throw new Error("There are no candidates to publish");
-  }
-
-  const unresolved = candidates.filter((c) => c.outcome === "pending");
-  if (unresolved.length > 0) {
-    throw new Error(
-      `${unresolved.length} candidate(s) still have no result. Finish marking them, or mark them absent or withdrawn, before publishing.`
-    );
-  }
-
-  const promoted: string[] = [];
-
-  for (const candidate of candidates) {
-    if (!isPromoting(candidate.outcome)) continue;
-
-    const belt = beltById(candidate.toBelt);
-    const from = rankById(candidate.fromRank);
-    const target = rankById(candidate.awardedRank);
-    if (!belt || !from || !target || !belt.grades.includes(target.id)) {
-      throw new Error(
-        "Every promoted candidate needs a valid grade selected before results can be published."
-      );
+    let promoted = 0;
+    let awaitingCertificate = 0;
+    for (const candidate of panel.candidates) {
+      if (!candidate.sitting) continue;
+      const passed = isPromoting(candidate.outcome);
+      const rank = passed ? rankById(candidate.awardedRank) : null;
+      await tx
+        .update(gradingCandidates)
+        .set({
+          awardedRank: rank?.id ?? null,
+          resultSheet: sheetForCandidate(panel, candidate, actor.name),
+        })
+        .where(eq(gradingCandidates.id, candidate.id));
+      if (!rank) continue;
+      // Kukkiwon/NTF certify Dan ranks, so the belt waits for their certificate.
+      if (rank.externallyCertified && !candidate.externalCertificateNo) awaitingCertificate++;
+      else if (await applyPromotion(tx, candidate, rank, grading.date)) promoted++;
     }
 
-    const [profile] = await db
-      .select({ beltGrade: memberProfiles.beltGrade })
-      .from(memberProfiles)
-      .where(eq(memberProfiles.userId, candidate.userId))
-      .limit(1);
-
-    // A member with no profile row has nothing to promote - the result still
-    // stands on the grading record.
-    if (!profile) continue;
-
-    // Guard against a stale record demoting someone: if their belt has already
-    // moved to or past the target (a second grading published out of order, or
-    // a manual correction), leave it alone.
-    if (resolveRank(profile.beltGrade).rank.order >= target.order) continue;
-
-    await db
-      .update(memberProfiles)
-      .set({ beltGrade: beltGradeText(target), rankAttainedAt: grading.date })
-      .where(eq(memberProfiles.userId, candidate.userId));
-
-    promoted.push(candidate.userId);
-  }
-
-  await db
-    .update(gradingEvents)
-    .set({ status: "published", publishedBy: user.id, publishedAt: new Date() })
-    .where(eq(gradingEvents.id, gradingId));
-  await db
-    .update(gradingExaminerInvites)
-    .set({ revokedAt: new Date() })
-    .where(
-      and(
-        eq(gradingExaminerInvites.gradingId, gradingId),
-        isNull(gradingExaminerInvites.revokedAt)
-      )
-    );
-
-  revalidatePath("/dashboard/coach/grading");
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-  revalidatePath("/dashboard/coach");
+    const now = new Date();
+    await tx
+      .update(gradingEvents)
+      .set({ status: "published", publishedBy: user.id, publishedAt: now })
+      .where(eq(gradingEvents.id, gradingId));
+    await tx
+      .update(gradingExaminerInvites)
+      .set({ revokedAt: now })
+      .where(
+        and(eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.revokedAt))
+      );
+    await record(tx, {
+      gradingId,
+      actor,
+      action: "published",
+      summary: `Approved and published. ${promoted} promoted${awaitingCertificate ? `, ${awaitingCertificate} awaiting a Dan certificate` : ""}.`,
+    });
+    return { promoted, awaitingCertificate, total: panel.candidates.length };
+  });
+  revalidateGrading();
   revalidatePath("/dashboard/coach/attendance");
-  revalidatePath("/dashboard/student");
-  revalidatePath("/dashboard/alumni");
-  revalidatePath("/dashboard/grading");
+  return result;
+}
 
-  return { promoted: promoted.length, total: candidates.length };
+/**
+ * Takes a published grading back for correction: hides the results, puts belts
+ * back and reopens marking. It then goes through approval again.
+ */
+export async function reopenPublishedGrading(gradingId: string, reason: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, gradingId);
+    reason = check(requiredReason, reason);
+    const actor = await actorFor(user);
+    const moved = await db.transaction(async (tx) => {
+      const grading = await lockGrading(tx, gradingId);
+      if (grading.status !== "published") throw new ActionError("This grading is not published.");
+      const rows = await tx
+        .select()
+        .from(gradingCandidates)
+        .where(eq(gradingCandidates.gradingId, gradingId));
+      if (rows.some((row) => row.userId === user.id)) {
+        throw new ActionError("You were graded here, so another coach or admin has to reopen it.");
+      }
+      const movedOn: string[] = [];
+      for (const row of rows) {
+        const rank = rankById(row.awardedRank);
+        if (row.promotionAppliedAt && rank) {
+          const restored = await tx
+            .update(memberProfiles)
+            .set({ beltGrade: row.previousBeltGrade, rankAttainedAt: row.previousRankAttainedAt })
+            .where(
+              and(
+                eq(memberProfiles.userId, row.userId),
+                eq(memberProfiles.beltGrade, beltGradeText(rank))
+              )
+            )
+            .returning({ id: memberProfiles.id });
+          // Their belt has changed since, so it is left for a person to sort out.
+          if (restored.length === 0) movedOn.push((await findCandidate(tx, row.id)).name);
+        }
+        await tx
+          .update(gradingCandidates)
+          .set({
+            resultSheet: null,
+            promotionAppliedAt: null,
+            previousBeltGrade: null,
+            previousRankAttainedAt: null,
+          })
+          .where(eq(gradingCandidates.id, row.id));
+      }
+      await tx
+        .update(gradingEvents)
+        .set({
+          status: "in_progress",
+          publishedBy: null,
+          publishedAt: null,
+          submittedBy: null,
+          submittedAt: null,
+        })
+        .where(eq(gradingEvents.id, gradingId));
+      await tx
+        .update(gradingExaminerInvites)
+        .set({ revokedAt: null })
+        .where(
+          and(eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.removedAt))
+        );
+      await record(tx, {
+        gradingId,
+        actor,
+        action: "reopened",
+        summary: `Reopened for correction: ${reason}${movedOn.length ? `. Belts not put back because they changed since: ${movedOn.join(", ")}` : ""}`,
+      });
+      return movedOn;
+    });
+    revalidateGrading();
+    return { beltsNotRestored: moved };
+  });
+}
+
+/** Records the Kukkiwon/NTF certificate for a Dan rank, which makes it official. */
+export async function recordDanCertificate(candidateId: string, certificateNo: string) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, candidateId);
+    certificateNo = check(z.string().trim().min(3, "Enter the certificate number.").max(100), certificateNo);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      const { gradingId } = await findCandidate(tx, candidateId);
+      const grading = await lockGrading(tx, gradingId);
+      const candidate = await findCandidate(tx, candidateId);
+      const rank = rankById(candidate.awardedRank);
+      if (candidate.userId === user.id) {
+        throw new ActionError("You cannot certify your own rank. Ask another coach or admin.");
+      }
+      if (grading.status !== "published" || !isPromoting(candidate.outcome) || !rank?.externallyCertified) {
+        throw new ActionError("Only a published Dan result can be certified.");
+      }
+      if (candidate.externalCertificateNo) {
+        throw new ActionError("A certificate is already recorded for this result.");
+      }
+      await tx
+        .update(gradingCandidates)
+        .set({ externalCertificateNo: certificateNo })
+        .where(eq(gradingCandidates.id, candidateId));
+      await applyPromotion(tx, candidate, rank, grading.date);
+      await record(tx, {
+        gradingId,
+        candidateId,
+        actor,
+        action: "certified",
+        summary: `Recorded certificate ${certificateNo} for ${candidate.name}: ${rankLabel(rank)}`,
+      });
+    });
+    revalidateGrading();
+    return {};
+  });
 }
 
 /**
@@ -1115,54 +1560,26 @@ function beltGradeText(rank: Rank): string {
   return `${rank.belt} ${rank.grade}`;
 }
 
-/**
- * Sets or clears the fee for a grading. Charging is retroactive: candidates
- * already entered are billed when a fee is set, so a coach can enter people
- * first and price the grading afterwards.
- */
-export async function setGradingFee(gradingId: string, fee: string) {
-  await requireGradingManager();
-
-  const parsed = parseFee(fee);
-
-  await db
-    .update(gradingEvents)
-    .set({ fee: parsed })
-    .where(eq(gradingEvents.id, gradingId));
-
-  if (parsed) {
-    const entered = await db
-      .select({ userId: gradingCandidates.userId })
-      .from(gradingCandidates)
-      .where(eq(gradingCandidates.gradingId, gradingId));
-
-    for (const candidate of entered) {
-      await chargeCandidate(gradingId, candidate.userId);
-    }
-  }
-
-  revalidatePath("/dashboard/coach/grading/[gradingId]", "page");
-  revalidatePath("/dashboard/grading");
-  revalidatePath("/dashboard/coach/grading");
-  revalidatePath("/dashboard/payments");
-
-  return { ok: true as const, fee: parsed };
-}
-
 export async function acceptGradingRequest(...args: Parameters<typeof acceptGradingRequestCore>) {
-  const result = await acceptGradingRequestCore(...args);
+  const result = await toResult(() => acceptGradingRequestCore(...args));
   await afterAccountAction("acceptGradingRequest", args, result);
   return result;
 }
 
 export async function declineGradingRequest(...args: Parameters<typeof declineGradingRequestCore>) {
-  const result = await declineGradingRequestCore(...args);
+  const result = await toResult(() => declineGradingRequestCore(...args));
   await afterAccountAction("declineGradingRequest", args, result);
   return result;
 }
 
-export async function publishGrading(...args: Parameters<typeof publishGradingCore>) {
-  const result = await publishGradingCore(...args);
-  await afterAccountAction("publishGrading", args, result);
+export async function submitGradingForApproval(gradingId: string) {
+  const result = await toResult(() => submitGradingForApprovalCore(gradingId));
+  await afterAccountAction("submitGradingForApproval", [gradingId], result);
+  return result;
+}
+
+export async function publishGrading(gradingId: string) {
+  const result = await toResult(() => publishGradingCore(gradingId));
+  await afterAccountAction("publishGrading", [gradingId], result);
   return result;
 }
