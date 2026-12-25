@@ -34,23 +34,23 @@ export default async function LeavePage() {
   return (
     <div className="max-w-3xl space-y-8">
       <div>
-        <h1 className="text-2xl font-bold text-brand-black">Leave Requests</h1>
+        <h1 className="ui-title">Leave Requests</h1>
         <p className="text-sm text-zinc-500">
-          Ask to be excused from training. A coach reviews each request. Coaches must have their own leave reviewed by another coach.
+          Ask to be excused from training. A coach or admin reviews each request. Nobody can review their own.
         </p>
       </div>
 
       {active.length > 0 && (
-        <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
+        <div className="rounded-2xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">
           You are currently excused from training until{" "}
           {new Date(active[0].endDate).toLocaleDateString()}.
         </div>
       )}
 
-      <div className="rounded-xl border border-black/10 bg-white p-6">
+      <div className="ui-card p-6">
         <LeaveRequestForm />
 
-        <ul className="mt-6 divide-y divide-black/5">
+        <ul className="mt-6 divide-y divide-(--ui-line)">
           {myRequests.map((r) => (
             <li key={r.id} className="flex items-start justify-between gap-3 py-3">
               <div>
