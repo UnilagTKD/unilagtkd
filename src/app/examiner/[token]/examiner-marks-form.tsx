@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { expectOk } from "@/lib/expect-ok";
 import { MAX_CRITERION_SCORE, type CriterionScores, type GradingCriterionId } from "@/lib/grading";
 import { saveExternalExaminerMarks } from "@/app/dashboard/coach/grading/actions";
+import { HoldButton } from "@/components/portal/button";
 
 type Criterion = {
   id: GradingCriterionId;
@@ -50,12 +51,7 @@ export function ExaminerMarksForm({
   const [confirming, setConfirming] = useState(false);
   const final = locked || closed;
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!confirming) {
-      setConfirming(true);
-      return;
-    }
+  async function send() {
     setBusy(true);
     setError(null);
     try {
@@ -70,7 +66,12 @@ export function ExaminerMarksForm({
   }
 
   return (
-    <form onSubmit={submit} className="ui-card p-5">
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        setConfirming(true);
+      }}
+      className="ui-card p-5">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-brand-red">Taekwondo examination report card · Technical</p>
         <h2 className="mt-1 font-semibold text-brand-black">{candidateName}</h2>
@@ -147,9 +148,13 @@ export function ExaminerMarksForm({
             </p>
           ) : (
             <div className="mt-3 flex flex-wrap items-center gap-3">
-              <button type="submit" disabled={busy} className="ui-btn ui-btn-primary px-4 py-2 text-sm">
-                {busy ? "Submitting..." : confirming ? "Submit as final" : "Submit marks"}
-              </button>
+              {confirming || busy ? (
+                <HoldButton busy={busy} busyLabel="Submitting..." onConfirm={send} className="ui-btn-primary px-4 py-2 text-sm">
+                  Hold to submit as final
+                </HoldButton>
+              ) : (
+                <button type="submit" className="ui-btn ui-btn-primary px-4 py-2 text-sm">Submit marks</button>
+              )}
               {confirming && !busy && (
                 <>
                   <button
