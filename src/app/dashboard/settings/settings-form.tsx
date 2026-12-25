@@ -9,6 +9,8 @@ import { updateOwnProfile, changeOwnPassword, changeOwnUsername } from "./action
 import { RANKS, resolveRank } from "@/lib/grading";
 import { BELT_SYSTEM } from "@/lib/constants";
 import { type MembershipCategory } from "@/lib/validation/academic";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function SettingsForm({
   email,
@@ -165,13 +167,13 @@ export function SettingsForm({
         </Field>
         <p className="text-xs text-zinc-500">Use 3–30 letters, numbers, or underscores.</p>
         {usernameSaved && <p role="status" className="text-sm text-green-700">Username change submitted for approval.</p>}
-        <button
+        <Button busy={usernameSaving}
           type="submit"
           disabled={usernameSaving || hasPendingRequest || username.trim().toLowerCase() === initialUsername}
-          className="ui-btn ui-btn-primary px-6 py-2.5 text-sm"
+          className="ui-btn-primary px-6 py-2.5 text-sm"
         >
           {usernameSaving ? "Submitting…" : hasPendingRequest ? "Awaiting approval" : "Request username change"}
-        </button>
+        </Button>
       </form>
 
       <form onSubmit={onSaveProfile} className="ui-card space-y-4 p-4 sm:p-6">
@@ -190,7 +192,7 @@ export function SettingsForm({
         </p>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Membership category"><select value={membershipCategory} onChange={e=>{setMembershipCategory(e.target.value as MembershipCategory);setAcademicConfirmed(false);}} className={inputClass}><option value="undergraduate">Student — Undergraduate</option><option value="postgraduate">Student — Postgraduate</option><option value="alumni">Alumni</option><option value="non_student">Non-student</option><option value="staff">Staff</option></select></Field>
+          <Field label="Membership category"><Select value={membershipCategory} onChange={e=>{setMembershipCategory(e.target.value as MembershipCategory);setAcademicConfirmed(false);}} className={inputClass}><option value="undergraduate">Student — Undergraduate</option><option value="postgraduate">Student — Postgraduate</option><option value="alumni">Alumni</option><option value="non_student">Non-student</option><option value="staff">Staff</option></Select></Field>
           <Field label="Matriculation / Former matric / Staff number"><input value={matricOrStaffNo} onChange={e=>setMatricOrStaffNo(e.target.value)} maxLength={100} className={inputClass}/></Field>
           <Field label="Department / Course / Unit"><input value={department} onChange={e=>setDepartment(e.target.value)} maxLength={150} className={inputClass} /></Field>
           <Field label="Faculty"><input value={faculty} onChange={e=>setFaculty(e.target.value)} maxLength={150} className={inputClass} /></Field>
@@ -201,7 +203,7 @@ export function SettingsForm({
         </div>
         {academicChanged&&<div className="space-y-3 rounded-lg border border-blue-100 bg-blue-50 p-4"><p className="text-sm">Provide the details relevant to your new category: students need matriculation number/course/faculty/level; alumni need former matriculation number/course/faculty/graduation year; staff need staff number/unit/institution; non-students need occupation or current activity.</p><Field label="Reason for the membership / academic change"><textarea value={changeReason} onChange={e=>setChangeReason(e.target.value)} minLength={10} maxLength={2000} required className={inputClass}/></Field><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={academicConfirmed} onChange={e=>setAcademicConfirmed(e.target.checked)} required className="mt-1"/><span>I confirm these details are accurate and understand that one authorized reviewer must approve them before they take effect.</span></label></div>}
         <Field label="Belt / Grade">
-          <select
+          <Select
             aria-label="Belt / Grade"
             value={isCoach ? coachBeltValue : beltGrade}
             onChange={(e) => setBeltGrade(e.target.value)}
@@ -215,7 +217,7 @@ export function SettingsForm({
               {beltGrade && !BELT_SYSTEM.some((b) => `${b.belt} (${b.grade})` === beltGrade) && <option value={beltGrade}>{beltGrade}</option>}
               {BELT_SYSTEM.map((b) => <option key={b.belt} value={`${b.belt} (${b.grade})`}>{b.belt} ({b.grade})</option>)}
             </>}
-          </select>
+          </Select>
         </Field>
 
         <Field label="Phone Number">
@@ -232,13 +234,13 @@ export function SettingsForm({
         {profileError && <p role="alert" className="text-sm text-brand-red">{profileError}</p>}
         {profileSaved && <p role="status" className="text-sm text-green-600">Profile change request submitted. Your approved details stay in place until review.</p>}
 
-        <button
+        <Button busy={profileSaving}
           type="submit"
           disabled={profileSaving || hasPendingRequest}
-          className="ui-btn ui-btn-primary w-full sm:w-auto px-6 py-2.5 text-sm"
+          className="ui-btn-primary w-full sm:w-auto px-6 py-2.5 text-sm"
         >
           {profileSaving ? "Submitting..." : hasPendingRequest ? "Awaiting approval" : "Request Profile Changes"}
-        </button>
+        </Button>
       </form>
 
       <form
@@ -277,13 +279,13 @@ export function SettingsForm({
         {passwordError && <p className="text-sm text-brand-red">{passwordError}</p>}
         {passwordSaved && <p className="text-sm text-green-600">Password updated.</p>}
 
-        <button
+        <Button
           type="submit"
-          disabled={passwordSaving}
-          className="w-full sm:w-auto rounded-full bg-brand-black px-6 py-2.5 text-sm font-semibold text-white hover:bg-black disabled:opacity-60"
+          busy={passwordSaving}
+          className="w-full sm:w-auto bg-brand-black px-6 py-2.5 text-sm text-white hover:bg-black"
         >
           {passwordSaving ? "Updating..." : "Update Password"}
-        </button>
+        </Button>
       </form>
     </div>
   );
