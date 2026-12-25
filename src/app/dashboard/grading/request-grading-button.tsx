@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { expectOk } from "@/lib/expect-ok";
 import { GRADING_APPLICATION_FEE, gradingFeeLabel, type GradingFeeEvent } from "@/lib/grading-fees";
 import { requestGrading } from "./actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: string; events: GradingFeeEvent[] }) {
   const router = useRouter();
@@ -43,9 +45,9 @@ export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: s
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-3 space-y-2">
+    <form onSubmit={onSubmit} className="ui-open mt-3 space-y-2">
       <label htmlFor={`grading-event-${targetBeltId}`} className="block text-sm font-medium">Which grading</label>
-      <select
+      <Select
         id={`grading-event-${targetBeltId}`}
         value={gradingId}
         onChange={(e) => setGradingId(e.target.value)}
@@ -54,7 +56,7 @@ export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: s
         {events.map((event) => (
           <option key={event.id} value={event.id}>{event.title} ({event.date})</option>
         ))}
-      </select>
+      </Select>
       {chosen && (
         <p className="text-xs text-zinc-600">
           Fee: {gradingFeeLabel(chosen.fee ?? GRADING_APPLICATION_FEE)}. It is added to your payments
@@ -73,13 +75,13 @@ export function RequestGradingButton({ targetBeltId, events }: { targetBeltId: s
       />
       {error && <p role="alert" className="text-xs text-brand-red">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="ui-btn ui-btn-primary px-4 py-2.5 text-sm"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2.5 text-sm"
         >
           {submitting ? "Sending..." : "Send Request"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setOpen(false)}
