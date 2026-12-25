@@ -6,6 +6,8 @@ import { Field, inputClass } from "@/components/form/fields";
 import { PhotoUpload } from "@/components/form/photo-upload";
 import type { insights } from "@/db/schema";
 import { createInsight, updateInsight } from "@/app/dashboard/actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function InsightForm({ initial }: { initial?: typeof insights.$inferSelect }) {
   const router = useRouter();
@@ -43,25 +45,25 @@ export function InsightForm({ initial }: { initial?: typeof insights.$inferSelec
       <button
         type="button"
         onClick={() => { setCoverImageUrl(initial?.coverImageUrl ?? ""); setError(null); setOpen(true); }}
-        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+        className={`ui-btn px-4 py-2 text-sm ${initial ? "ui-btn-quiet" : "ui-btn-primary"}`}
       >
-        {initial ? "Edit" : "+ New Post"}
+        {initial ? "Edit" : <><span aria-hidden className="ui-plus">+</span> New Post</>}
       </button>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="ui-open grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2">
       <Field label="Title" className="sm:col-span-2">
         <input defaultValue={initial?.title ?? ""} name="title" required className={inputClass} />
       </Field>
       <Field label="Category">
-        <select name="category" className={inputClass} defaultValue={initial?.category ?? "club_news"}>
+        <Select name="category" className={inputClass} defaultValue={initial?.category ?? "club_news"}>
           <option value="training">Training</option>
           <option value="competition">Competition</option>
           <option value="club_news">Club News</option>
           <option value="wellness">Wellness</option>
-        </select>
+        </Select>
       </Field>
       <Field label="Author (optional)">
         <input defaultValue={initial?.authorName ?? ""} name="authorName" className={inputClass} />
@@ -85,13 +87,13 @@ export function InsightForm({ initial }: { initial?: typeof insights.$inferSelec
       </Field>
       {error && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex gap-3 sm:col-span-2">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : initial ? "Save changes" : "Publish"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => {
