@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { updateExcoPosition } from "@/app/dashboard/actions";
 import { EXCO_POSITIONS, EXCO_POSITION_LABELS, excoPositionLimit, excoPositionIsFull, type ExcoPosition } from "@/lib/exco";
 import type { UserRole } from "@/types/next-auth";
+import { Select } from "@/components/portal/select";
 
 type Success = Extract<Awaited<ReturnType<typeof updateExcoPosition>>, { ok: true }>;
 type Feedback = { ok: true; change: Success } | { ok: false; error: string };
@@ -32,7 +33,7 @@ export function ExcoPositionSelect({ userId, currentRole, currentPosition, membe
   const change = feedback?.ok ? feedback.change : null;
 
   return <div className="min-w-0">
-    <select
+    <Select
       aria-label={`Exco office for ${memberName}`}
       value={currentPosition ?? ""}
       disabled={saving || (currentStatus === "inactive" && currentPosition === null)}
@@ -58,7 +59,7 @@ export function ExcoPositionSelect({ userId, currentRole, currentPosition, membe
           {EXCO_POSITION_LABELS[position]}{positionCounts ? ` (${occupied}/${excoPositionLimit(position)}${full ? ", full" : ""})` : ""}
         </option>;
       })}
-    </select>
+    </Select>
     {saving && <p role="status" className="mt-1 text-xs text-zinc-500">Saving appointment...</p>}
     <dialog ref={dialog} aria-labelledby={titleId} onClose={() => setFeedback(null)} className="ui-card fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md p-5 text-left shadow-xl backdrop:bg-black/50 sm:p-6">
       <h2 id={titleId} className="text-lg font-semibold text-brand-black">
