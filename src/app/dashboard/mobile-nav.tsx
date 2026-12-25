@@ -2,78 +2,118 @@
 
 import { siteHref } from "@/lib/domains";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef } from "react";
 import { ClubLogo } from "@/components/club-logo";
-import { DashboardNavLinks, type DashboardNavLink } from "./nav-links";
+import { NavIcon, iconFor } from "@/components/portal/nav-icon";
+import { placeGlide } from "@/components/portal/glide";
+import { DashboardNavLinks, useActiveLink, type DashboardNavLink } from "./nav-links";
 
-export function DashboardMobileNav({
-  navLinks,
-  email,
-  role,
-  signOutAction,
-}: {
+/** What each role reaches for most, in order. The first four they have win. */
+const PRIORITY = ["exco", "attendance", "grading", "payments", "messages", "notifications"];
+const SHORT: Record<string, string> = { attendance: "Attendance", grading: "Grading", payments: "Payments", messages: "Messages", notifications: "Alerts", exco: "Office" };
+
+export function DashboardMobileNav({ navLinks, email, role, signOutAction }: {
   navLinks: DashboardNavLink[];
   email: string;
   role: string;
   signOutAction: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const sheet = useRef<HTMLDialogElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const drag = useRef<{ id: number; y: number; at: number } | null>(null);
+  const { shown, press } = useActiveLink(navLinks);
+  const page = (link: DashboardNavLink) => link.href.split("/")[2] ?? "";
+  const tabs = [
+    navLinks[0],
+    ...PRIORITY.flatMap((name) => navLinks.slice(1).filter((link) => page(link) === name)).slice(0, 3),
+  ];
+  const onBar = tabs.some((tab) => tab.href === shown);
+
+  useEffect(() => {
+    const place = (instant: boolean) => {
+      const target = bar.current?.querySelector<HTMLElement>("[data-active]");
+      if (target?.offsetParent && pill.current) placeGlide(pill.current, target, instant);
+    };
+    place(false);
+    const onResize = () => place(true);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [shown]);
+
+  const close = () => sheet.current?.close();
+
+  function endDrag(event: React.PointerEvent) {
+    const start = drag.current;
+    if (!start || start.id !== event.pointerId || !sheet.current) return;
+    drag.current = null;
+    const distance = event.clientY - start.y;
+    const velocity = distance / Math.max(1, event.timeStamp - start.at);
+    sheet.current.removeAttribute("data-dragging");
+    sheet.current.style.transform = "";
+    if (distance > 120 || (distance > 12 && velocity > 0.4)) close();
+  }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/15 bg-brand-blue lg:hidden print:hidden">
-      <div className="flex h-14 items-center justify-between px-4">
-        <Link href={siteHref("/")} className="flex items-center gap-2" onClick={() => setOpen(false)}>
+    <>
+      <header className="flex h-14 items-center bg-brand-blue px-4 lg:hidden print:hidden">
+        <Link href={siteHref("/")} className="flex items-center gap-2">
           <ClubLogo size={28} />
           <span className="text-sm font-semibold text-white">UNILAG TKD</span>
         </Link>
-        <button
-          type="button"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-white/30"
-          onClick={() => setOpen((v) => !v)}
-          aria-label="Toggle menu"
-          aria-expanded={open}
-          aria-controls="dashboard-mobile-menu"
-        >
-          <span className="sr-only">Menu</span>
-          <div className="flex flex-col gap-1">
-            <span className="h-0.5 w-5 bg-white" />
-            <span className="h-0.5 w-5 bg-white" />
-            <span className="h-0.5 w-5 bg-white" />
-          </div>
-        </button>
+      </header>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/15 bg-brand-blue px-2 pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden">
+        <div ref={bar} className="ui-glide-group grid py-1.5" style={{ gridTemplateColumns: `repeat(${tabs.length + 1}, minmax(0, 1fr))` }}>
+          <span ref={pill} aria-hidden className="ui-glide bg-brand-red" />
+          {tabs.map((tab, index) => (
+            <Link key={tab.href} href={tab.href} onClick={(event) => press(event, tab.href)} data-active={tab.href === shown || undefined} aria-current={tab.href === shown ? "page" : undefined}
+              className="ui-nav-link min-h-12 flex-col justify-center gap-0.5 px-1 text-[0.6875rem] font-medium">
+              <NavIcon name={iconFor(tab.href)} />
+              <span className="max-w-full truncate">{index === 0 ? "Home" : SHORT[page(tab)] ?? tab.label}</span>
+            </Link>
+          ))}
+          <button type="button" aria-haspopup="dialog" onClick={() => sheet.current?.showModal()} data-active={!onBar || undefined}
+            className="ui-nav-link min-h-12 flex-col justify-center gap-0.5 px-1 text-[0.6875rem] font-medium">
+            <NavIcon name="more" />
+            Menu
+          </button>
+        </div>
       </div>
 
-      {open && (
-        <div id="dashboard-mobile-menu" className="sidebar-scroll max-h-[calc(100dvh-3.5rem)] overflow-y-auto border-t border-white/15 px-4 py-3">
-          <DashboardNavLinks
-            links={navLinks}
-            className="flex flex-col gap-1 text-sm font-medium"
-            onNavigate={() => setOpen(false)}
-          />
-          <div className="mt-3 border-t border-white/15 pt-3">
-            <div className="mb-3 break-words text-xs text-blue-100">
-              Signed in as <span className="font-medium text-white">{email}</span>
-              <br />
-              Role: <span className="uppercase text-blue-100">{role}</span>
-            </div>
-            <Link
-              href={siteHref("/")}
-              onClick={() => setOpen(false)}
-              className="mb-2 block rounded-lg border border-white/30 px-3 py-2 text-center text-sm font-medium text-white hover:bg-white/15"
-            >
-              &larr; Back to site
-            </Link>
-            <form action={signOutAction}>
-              <button
-                type="submit"
-                className="w-full rounded-lg border border-white/30 px-3 py-2 text-sm font-medium text-white hover:bg-white/15"
-              >
-                Sign out
-              </button>
-            </form>
+      <dialog
+        ref={sheet}
+        aria-label="Menu"
+        className="ui-sheet lg:hidden"
+        onClick={(event) => { if (event.target === sheet.current) close(); }}
+      >
+        <div
+          className="flex-none cursor-grab touch-none px-5 pb-3 pt-2.5"
+          onPointerDown={(event) => {
+            if (drag.current || (event.target as HTMLElement).closest("button")) return;
+            drag.current = { id: event.pointerId, y: event.clientY, at: event.timeStamp };
+            event.currentTarget.setPointerCapture(event.pointerId);
+            sheet.current?.setAttribute("data-dragging", "");
+          }}
+          onPointerMove={(event) => {
+            if (drag.current?.id !== event.pointerId || !sheet.current) return;
+            sheet.current.style.transform = `translateY(${Math.max(0, event.clientY - drag.current.y)}px)`;
+          }}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+        >
+          <span aria-hidden className="mx-auto block h-1 w-10 rounded-full bg-white/40" />
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <p className="min-w-0 text-sm"><span className="block truncate font-semibold">{email}</span><span className="capitalize text-[#d5daff]">{role}</span></p>
+            <button type="button" onClick={close} className="ui-nav-link border border-white/30 text-sm font-medium">Close</button>
           </div>
         </div>
-      )}
-    </header>
+        <DashboardNavLinks links={navLinks} className="sidebar-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-4 text-[0.9375rem] font-medium" onNavigate={close} />
+        <div className="grid flex-none grid-cols-2 gap-2 border-t border-white/15 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-sm font-medium">
+          <Link href={siteHref("/")} onClick={close} className="ui-nav-link justify-center border border-white/30">Back to site</Link>
+          <form action={signOutAction}><button type="submit" className="ui-nav-link w-full justify-center border border-white/30">Sign out</button></form>
+        </div>
+      </dialog>
+    </>
   );
 }
