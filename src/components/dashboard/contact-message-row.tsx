@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { HoldButton } from "@/components/portal/button";
 import { markMessageRead, deleteContactMessage } from "@/app/dashboard/actions";
 
 type Message = {
@@ -17,7 +18,6 @@ type Message = {
 export function ContactMessageRow({ message, canDelete = true }: { message: Message; canDelete?: boolean }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   return (
     <li className="py-3">
@@ -44,18 +44,18 @@ export function ContactMessageRow({ message, canDelete = true }: { message: Mess
             {new Date(message.createdAt).toLocaleDateString()}
           </div>
         </button>
-        {canDelete && <button
-          type="button"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await deleteContactMessage(message.id);
-            router.refresh();
-          }}
-          className="text-xs font-medium text-brand-red hover:underline disabled:opacity-60"
-        >
-          Delete
-        </button>}
+        {canDelete && (
+          <HoldButton
+            onConfirm={async () => {
+              await deleteContactMessage(message.id);
+              router.refresh();
+            }}
+            className="ui-btn-outline px-3 py-1.5 text-xs"
+            busyLabel="Deleting..."
+          >
+            Hold to delete
+          </HoldButton>
+        )}
       </div>
       {expanded && (
         <p className="mt-2 whitespace-pre-wrap rounded-md bg-zinc-50 p-3 text-sm text-zinc-700">
