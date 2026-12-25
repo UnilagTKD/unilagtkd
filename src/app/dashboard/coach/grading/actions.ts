@@ -20,6 +20,7 @@ import {
 import type { UserRole } from "@/types/next-auth";
 import {
   addDays,
+  awardChoices,
   checkEligibility,
   computeResult,
   criteriaFor,
@@ -31,6 +32,7 @@ import {
   decisionDiffers,
   rankById,
   rankLabel,
+  rankLabelWithStripe,
   resolveRank,
   targetLabel,
   toDateInput,
@@ -42,6 +44,7 @@ import {
   type BehaviouralScores,
   type CriterionScores,
   type GradingCriterionId,
+  type Promotion,
   type Rank,
   OUTCOME_LABELS,
   type Decision,
@@ -1062,6 +1065,11 @@ async function declineGradingRequestCore(requestId: string, note?: string) {
 
 const decisionInput = z.enum(["pass", "fail"]).nullish();
 const DECISION_NEEDS_REMARK = "The decision goes against the marks, so say why in the remarks.";
+const AWARD_NOT_HIGHER = "Choose a geup above the one this member already holds.";
+
+/** The award when nobody picked one and the entry leaves a single possibility. */
+const onlyAward = (promotion: Promotion) =>
+  promotion.awardable.length === 1 ? promotion.awardable[0].id : null;
 
 /**
  * Lets whoever is approving the results change a candidate's pass or fail
@@ -1104,9 +1112,9 @@ export async function decideCandidateResult(data: {
         throw new ActionError("This candidate did not sit the grading.");
       }
       const panel = await loadGradingPanel(gradingId, tx);
-      const awardable = panel?.candidates.find((c) => c.id === before.id)?.promotion?.awardable ?? [];
-      const award =
-        awardable.length === 1 ? awardable[0].id : data.awardedRankId || before.awardedRank;
+      const promotion = panel?.candidates.find((c) => c.id === before.id)?.promotion;
+      if (!promotion) throw new ActionError("This entry refers to a rank no longer on the ladder.");
+      const award = data.awardedRankId || before.awardedRank || onlyAward(promotion);
       const notes = data.examinerNotes || null;
       await tx
         .update(gradingCandidates)
@@ -1117,15 +1125,18 @@ export async function decideCandidateResult(data: {
       if (decisionDiffers(result.band, data.decision) && !notes) {
         throw new ActionError(DECISION_NEEDS_REMARK);
       }
-      if (isPromoting(result.outcome) && !awardable.some((rank) => rank.id === award)) {
-        throw new ActionError("Choose the grade to award.");
+      if (award && !awardChoices(promotion.from).some((rank) => rank.id === award)) {
+        throw new ActionError(AWARD_NOT_HIGHER);
       }
+      const promoting = isPromoting(result.outcome);
+      if (promoting && !award) throw new ActionError("Choose the geup to award.");
+      const awarded = promoting ? rankById(award) : null;
       await record(tx, {
         gradingId,
         candidateId: before.id,
         actor,
         action: "decision",
-        summary: `Changed ${before.name} from "${OUTCOME_LABELS[before.outcome]}" to "${OUTCOME_LABELS[result.outcome]}" (${result.percentage}%)`,
+        summary: `Changed ${before.name} from "${OUTCOME_LABELS[before.outcome]}" to "${OUTCOME_LABELS[result.outcome]}" (${result.percentage}%)${awarded ? `, awarding ${rankLabelWithStripe(awarded)}` : ""}`,
         details: {
           before: { decision: before.decision, awardedRank: before.awardedRank, examinerNotes: before.examinerNotes },
           after: { decision: data.decision, awardedRank: award, examinerNotes: notes },
@@ -1194,12 +1205,9 @@ export async function saveCandidateScores(data: {
       const panel = await loadGradingPanel(grading.id, tx);
       const promotion = panel?.candidates.find((c) => c.id === candidate.id)?.promotion;
       if (!promotion) throw new ActionError("This entry refers to a rank no longer on the ladder.");
-      const award =
-        promotion.awardable.length === 1
-          ? promotion.awardable[0].id
-          : data.awardedRankId || null;
-      if (award && !promotion.awardable.some((rank) => rank.id === award)) {
-        throw new ActionError("Choose one of the grades this candidate is testing for.");
+      const award = data.awardedRankId || onlyAward(promotion);
+      if (award && !awardChoices(promotion.from).some((rank) => rank.id === award)) {
+        throw new ActionError(AWARD_NOT_HIGHER);
       }
 
       const change = {
