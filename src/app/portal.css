@@ -300,4 +300,28 @@
     background: var(--brand-black);
   }
   .ui-ring { animation: ui-ring 700ms var(--ui-ease-out) both; }
+
+  /* ---- Dobok hero: ribbed cotton with the member's belt tied across it ---- */
+  .ui-dobok {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--ui-line);
+    border-radius: 1.5rem;
+    background:
+      repeating-linear-gradient(90deg, rgb(10 18 104 / 0.028) 0 1px, transparent 1px 5px),
+      repeating-linear-gradient(0deg, rgb(10 18 104 / 0.02) 0 1px, transparent 1px 5px),
+      #fdfdfb;
+    box-shadow: var(--ui-shadow);
+  }
+  .ui-belt-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 3rem;
+    border-block: 1px solid var(--belt-edge);
+    background:
+      repeating-linear-gradient(180deg, transparent 0 6px, var(--belt-stitch) 6px 7px),
+      var(--belt);
+    box-shadow: 0 6px 14px -8px rgb(6 9 52 / 0.45);
+  }
 }
