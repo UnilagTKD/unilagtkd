@@ -56,7 +56,7 @@ export function DownloadMembersButton({ rows }: { rows: MemberRegisterRow[] }) {
       <select
         value={filter}
         onChange={(e) => setFilter(e.target.value as (typeof FILTERS)[number]["value"])}
-        className="rounded-full border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700"
+        className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs"
       >
         {FILTERS.map((f) => (
           <option key={f.value} value={f.value}>
@@ -68,7 +68,7 @@ export function DownloadMembersButton({ rows }: { rows: MemberRegisterRow[] }) {
         type="button"
         onClick={download}
         disabled={filteredRows.length === 0}
-        className="rounded-full bg-brand-red px-4 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+        className="ui-btn ui-btn-primary px-4 py-1.5 text-xs"
       >
         Download CSV ({filteredRows.length})
       </button>
