@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { markAttendance } from "../../../actions";
+import { Button } from "@/components/portal/button";
 
 type RosterEntry = { id: string; name: string; present: boolean };
 
@@ -62,15 +63,15 @@ export function AttendanceForm({
       </ul>
       {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button
+        <Button
           type="button"
           onClick={save}
-          disabled={saving}
-          className="ui-btn ui-btn-primary px-5 py-2 text-sm"
+          busy={saving} saved={saved}
+          className="ui-btn-primary px-5 py-2 text-sm"
         >
           {saving ? "Saving..." : "Save Attendance"}
-        </button>
-        {saved && <span className="text-sm text-green-600">Saved.</span>}
+        </Button>
+        
       </div>
     </div>
   );
