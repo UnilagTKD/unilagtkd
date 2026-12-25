@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Field, inputClass } from "@/components/form/fields";
 import type { achievements } from "@/db/schema";
 import { createAchievement, updateAchievement } from "@/app/dashboard/actions";
+import { Select } from "@/components/portal/select";
+import { Button } from "@/components/portal/button";
 
 export function AchievementForm({ initial }: { initial?: typeof achievements.$inferSelect }) {
   const router = useRouter();
@@ -43,15 +45,15 @@ export function AchievementForm({ initial }: { initial?: typeof achievements.$in
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+        className={`ui-btn px-4 py-2 text-sm ${initial ? "ui-btn-quiet" : "ui-btn-primary"}`}
       >
-        {initial ? "Edit" : "+ New Achievement"}
+        {initial ? "Edit" : <><span aria-hidden className="ui-plus">+</span> New Achievement</>}
       </button>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="ui-open grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2">
       <Field label="Athlete Name">
         <input defaultValue={initial?.athleteName ?? ""} name="athleteName" required className={inputClass} />
       </Field>
@@ -59,11 +61,11 @@ export function AchievementForm({ initial }: { initial?: typeof achievements.$in
         <input defaultValue={initial?.matricNo ?? ""} name="matricNo" className={inputClass} />
       </Field>
       <Field label="Sex">
-        <select name="sex" className={inputClass} defaultValue={initial?.sex ?? ""}>
+        <Select name="sex" className={inputClass} defaultValue={initial?.sex ?? ""}>
           <option value="">-</option>
           <option value="Male">Male</option>
           <option value="Female">Female</option>
-        </select>
+        </Select>
       </Field>
       <Field label="Course">
         <input defaultValue={initial?.course ?? ""} name="course" className={inputClass} />
@@ -72,11 +74,11 @@ export function AchievementForm({ initial }: { initial?: typeof achievements.$in
         <input defaultValue={initial?.level ?? ""} name="level" className={inputClass} placeholder="e.g. 300" />
       </Field>
       <Field label="Medal">
-        <select name="medal" required className={inputClass} defaultValue={initial?.medal ?? "gold"}>
+        <Select name="medal" required className={inputClass} defaultValue={initial?.medal ?? "gold"}>
           <option value="gold">Gold</option>
           <option value="silver">Silver</option>
           <option value="bronze">Bronze</option>
-        </select>
+        </Select>
       </Field>
       <Field label="Competition Name">
         <input defaultValue={initial?.competitionName ?? ""} name="competitionName" required className={inputClass} />
@@ -89,13 +91,13 @@ export function AchievementForm({ initial }: { initial?: typeof achievements.$in
       </Field>
       {error && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
       <div className="flex gap-3 sm:col-span-2">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : "Save"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setOpen(false)}
