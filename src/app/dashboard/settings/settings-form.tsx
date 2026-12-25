@@ -143,8 +143,8 @@ export function SettingsForm({
 
   return (
     <div className="space-y-8">
-      <form onSubmit={onChangeUsername} className="space-y-4 rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-        <h2 className="font-semibold text-brand-black">Change Username</h2>
+      <form onSubmit={onChangeUsername} className="ui-card space-y-4 p-4 sm:p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Change Username</h2>
         <Field label="Username" error={usernameError ?? undefined}>
           <input
             value={username}
@@ -168,14 +168,14 @@ export function SettingsForm({
         <button
           type="submit"
           disabled={usernameSaving || hasPendingRequest || username.trim().toLowerCase() === initialUsername}
-          className="rounded-full bg-brand-red px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-6 py-2.5 text-sm"
         >
           {usernameSaving ? "Submitting…" : hasPendingRequest ? "Awaiting approval" : "Request username change"}
         </button>
       </form>
 
-      <form onSubmit={onSaveProfile} className="space-y-4 rounded-xl border border-black/10 bg-white p-4 sm:p-6">
-        <h2 className="font-semibold text-brand-black">Profile</h2>
+      <form onSubmit={onSaveProfile} className="ui-card space-y-4 p-4 sm:p-6">
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Profile</h2>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Full Name">
@@ -235,7 +235,7 @@ export function SettingsForm({
         <button
           type="submit"
           disabled={profileSaving || hasPendingRequest}
-          className="w-full sm:w-auto rounded-full bg-brand-red px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+          className="ui-btn ui-btn-primary w-full sm:w-auto px-6 py-2.5 text-sm"
         >
           {profileSaving ? "Submitting..." : hasPendingRequest ? "Awaiting approval" : "Request Profile Changes"}
         </button>
@@ -243,9 +243,9 @@ export function SettingsForm({
 
       <form
         onSubmit={onChangePassword}
-        className="space-y-4 rounded-xl border border-black/10 bg-white p-4 sm:p-6"
+        className="ui-card space-y-4 p-4 sm:p-6"
       >
-        <h2 className="font-semibold text-brand-black">Change Password</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Change Password</h2>
 
         <Field label="Current Password">
           <PasswordInput
