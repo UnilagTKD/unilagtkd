@@ -18,8 +18,8 @@ export default async function NotificationsPage({ searchParams }: { searchParams
     db.select({ value: count() }).from(notifications).where(and(own, isNull(notifications.readAt))),
   ]);
   return <div className="max-w-4xl space-y-6">
-    <header><h1 className="text-2xl font-bold">Notifications</h1><p className="mt-2 text-sm text-zinc-500">{unread.value} unread. Updates about your account and requests.</p></header>
-    <ul className="space-y-3">{items.map(item => <li key={item.id} className={`rounded-xl border p-4 sm:p-6 ${item.readAt ? "border-zinc-200 bg-white" : "border-blue-200 bg-blue-50"}`}>
+    <header><h1 className="ui-title">Notifications</h1><p className="mt-2 text-sm text-zinc-500">{unread.value} unread. Updates about your account and requests.</p></header>
+    <ul className="space-y-3">{items.map(item => <li key={item.id} className={`rounded-2xl border p-4 sm:p-6 ${item.readAt ? "border-zinc-200 bg-white" : "border-blue-200 bg-blue-50"}`}>
       <h2 className="font-semibold">{item.title}</h2><p className="mt-2 text-sm text-zinc-700">{item.message}</p>
       <p className="mt-2 text-xs text-zinc-500">{item.createdAt.toLocaleString("en-NG", { timeZone: "Africa/Lagos" })} · Email: {item.emailStatus === "sent" ? "submitted" : item.emailStatus}</p>
       <div className="mt-4 flex flex-wrap gap-4 text-sm"><Link href={item.href} className="font-semibold text-brand-blue hover:underline">View details</Link>
