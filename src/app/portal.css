@@ -126,6 +126,50 @@
     .ui-tile:hover { border-color: #aab1e4; }
   }
 
+  /* ---- Log In: pill, loader, then a check or a cross ---- */
+  .ui-login {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 2.75rem;
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    background: var(--brand-red);
+    cursor: pointer;
+    clip-path: inset(0 0 round 999px);
+    transition: clip-path 420ms var(--ui-ease-in-out), background-color 240ms ease,
+      transform 460ms var(--ui-spring);
+  }
+  .ui-login > * { grid-area: 1 / 1; }
+  .ui-login:active:not(:disabled) { transform: scale(0.96); transition-duration: 420ms, 240ms, 90ms; }
+  .ui-login:focus-visible { background: var(--brand-red-dark); }
+  .ui-login:disabled { cursor: progress; }
+  .ui-login:not([data-stage="idle"]) { clip-path: inset(0 calc(50% - 1.375rem) round 999px); }
+  .ui-login[data-stage="welcome"] { background: #15803d; animation: ui-login-pop 460ms var(--ui-ease-out); }
+  .ui-login[data-stage="refused"] { background: var(--brand-red-dark); animation: ui-shake 460ms var(--ui-ease-out); }
+  .ui-login-label { transition: opacity 200ms 140ms ease, transform 320ms 100ms var(--ui-ease-out); }
+  .ui-login:not([data-stage="idle"]) .ui-login-label { opacity: 0; transform: scale(0.95); transition-delay: 0ms; }
+  .ui-login-mark { width: 2.75rem; height: 2.75rem; opacity: 0; transition: opacity 160ms ease; }
+  .ui-login:not([data-stage="idle"]) .ui-login-mark { opacity: 1; }
+  .ui-login-ring {
+    transform-origin: center;
+    stroke-dasharray: 0.28 1;
+    transition: stroke-dasharray 260ms var(--ui-ease-out), opacity 200ms 160ms ease;
+  }
+  .ui-login[data-stage="checking"] .ui-login-ring { animation: ui-spin 700ms linear infinite; }
+  .ui-login:is([data-stage="welcome"], [data-stage="refused"]) .ui-login-ring { stroke-dasharray: 1 1; opacity: 0; }
+  .ui-login-check, .ui-login-cross { visibility: hidden; stroke-dasharray: 1; }
+  .ui-login[data-stage="welcome"] .ui-login-check,
+  .ui-login[data-stage="refused"] .ui-login-cross {
+    visibility: visible;
+    animation: ui-draw 320ms 120ms var(--ui-ease-out) both;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-login:hover:not(:disabled) { background: #a90c26; }
+  }
+
   /* ---- Fields ---- */
   .ui-field {
     border: 1px solid #c9cce0;
