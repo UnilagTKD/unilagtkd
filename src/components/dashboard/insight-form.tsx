@@ -43,7 +43,7 @@ export function InsightForm({ initial }: { initial?: typeof insights.$inferSelec
       <button
         type="button"
         onClick={() => { setCoverImageUrl(initial?.coverImageUrl ?? ""); setError(null); setOpen(true); }}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
       >
         {initial ? "Edit" : "+ New Post"}
       </button>
@@ -51,7 +51,7 @@ export function InsightForm({ initial }: { initial?: typeof insights.$inferSelec
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-lg border border-black/10 p-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2">
       <Field label="Title" className="sm:col-span-2">
         <input defaultValue={initial?.title ?? ""} name="title" required className={inputClass} />
       </Field>
@@ -88,7 +88,7 @@ export function InsightForm({ initial }: { initial?: typeof insights.$inferSelec
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : initial ? "Save changes" : "Publish"}
         </button>
@@ -98,7 +98,7 @@ export function InsightForm({ initial }: { initial?: typeof insights.$inferSelec
             setOpen(false);
             setCoverImageUrl("");
           }}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>
