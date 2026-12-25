@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { selfCheckIn } from "@/app/dashboard/actions";
+import { Button } from "@/components/portal/button";
 
 export function CheckInButton({ sessionId }: { sessionId: string }) {
   const [state, setState] = useState<
@@ -19,9 +20,9 @@ export function CheckInButton({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="text-center">
-      <button
+      <Button
         type="button"
-        disabled={state.status === "busy"}
+        busy={state.status === "busy"}
         onClick={async () => {
           setState({ status: "busy" });
           const result = await selfCheckIn(sessionId);
@@ -31,10 +32,10 @@ export function CheckInButton({ sessionId }: { sessionId: string }) {
             setState({ status: "error", error: result.error });
           }
         }}
-        className="ui-btn ui-btn-primary px-8 py-3 text-base"
+        className="ui-btn-primary px-8 py-3 text-base"
       >
         {state.status === "busy" ? "Checking in..." : "Check in"}
-      </button>
+      </Button>
       {state.status === "error" && (
         <p className="mt-3 text-sm text-brand-red">{state.error}</p>
       )}
