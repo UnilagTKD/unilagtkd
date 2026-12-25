@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Field, inputClass } from "@/components/form/fields";
 import { PasswordInput } from "@/components/form/password-input";
 import { loginAction } from "./actions";
+import { startTakeover } from "@/components/portal/sign-in-takeover";
+import { LoginButton, type LoginStage } from "./login-button";
+
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function MailIcon() {
   return (
@@ -30,26 +34,50 @@ export function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [stage, setStage] = useState<LoginStage>("idle");
+  const [home, setHome] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
+    if (stage !== "idle") return;
+    setStage("checking");
     setError(null);
 
-    const result = await loginAction(email, password);
-    setLoading(false);
+    // The short wait lets the button finish closing before it shows a result.
+    const [result] = await Promise.all([
+      loginAction(email, password).catch(() => ({
+        ok: false as const,
+        error: "Could not reach the server. Check your connection and try again.",
+      })),
+      wait(420),
+    ]);
 
     if (result.ok) {
-      router.replace("/dashboard");
-      router.refresh();
-    } else {
-      setError(result.error);
+      setStage("welcome");
+      setHome(result.home);
+      const side = form.current?.closest<HTMLElement>("[data-login-side]");
+      const button = form.current?.querySelector<HTMLElement>(".ui-login");
+      if (side && button) await startTakeover(side, button, result.name);
+      router.replace(result.home);
+      // Still here after this long means the page change was lost: load it plainly.
+      await wait(12_000);
+      if (window.location.pathname === "/login") window.location.assign(result.home);
+      return;
     }
+
+    setError(result.error);
+    setStage("refused");
+    await wait(780);
+    setStage("idle");
+    const field = form.current?.querySelector<HTMLInputElement>('input[autocomplete="current-password"]');
+    field?.focus();
+    field?.select();
   }
 
   return (
     <form
+      ref={form}
       onSubmit={onSubmit}
       className="mt-8 space-y-5 rounded-2xl border border-black/10 bg-white p-6 shadow-sm sm:p-8"
     >
@@ -88,23 +116,16 @@ export function LoginForm() {
         </Link>
       </div>
 
+      <LoginButton stage={stage} />
+      {/* Loads the whole dashboard while the sign-in animation plays. */}
+      {home && <Link href={home} prefetch aria-hidden tabIndex={-1} className="pointer-events-none fixed left-1/2 top-1/2 size-px opacity-0" />}
+
       {error && (
-        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-brand-red">
+        <div role="alert" className="ui-panel flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-brand-red">
           <span aria-hidden="true">&#9888;</span>
           <span>{error}</span>
         </div>
       )}
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-red px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-red-dark disabled:opacity-60"
-      >
-        {loading && (
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-        )}
-        {loading ? "Logging in..." : "Log In"}
-      </button>
     </form>
   );
 }
