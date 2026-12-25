@@ -229,4 +229,55 @@
     .ui-sheet[open] { transform: translateY(100%); }
     .ui-sheet[open]::backdrop { opacity: 0; }
   }
+
+  /* ---- Belt promotion pop-out dialog ---- */
+  .ui-celebration {
+    width: min(calc(100% - 2rem), 28rem);
+    max-width: none;
+    margin: auto;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--ui-line);
+    border-radius: 1.5rem;
+    background:
+      repeating-linear-gradient(90deg, rgb(10 18 104 / 0.028) 0 1px, transparent 1px 5px),
+      repeating-linear-gradient(0deg, rgb(10 18 104 / 0.02) 0 1px, transparent 1px 5px),
+      #fdfdfb;
+    color: var(--brand-black);
+    box-shadow: 0 24px 64px -20px rgb(6 9 52 / 0.48), 0 2px 6px rgb(6 9 52 / 0.08);
+    opacity: 0;
+    transform: translateY(18px) scale(0.95);
+    transition: transform 380ms var(--ui-spring), opacity 240ms var(--ui-ease-out),
+      overlay 240ms allow-discrete, display 240ms allow-discrete;
+  }
+  .ui-celebration[open] {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  .ui-celebration::backdrop {
+    background: rgb(6 9 52 / 0.56);
+    opacity: 0;
+    transition: opacity 260ms ease, overlay 260ms allow-discrete, display 260ms allow-discrete;
+  }
+  .ui-celebration[open]::backdrop { opacity: 1; }
+  @starting-style {
+    .ui-celebration[open] { opacity: 0; transform: translateY(18px) scale(0.95); }
+    .ui-celebration[open]::backdrop { opacity: 0; }
+  }
+  .ui-belt-showcase {
+    position: relative;
+    height: 3.5rem;
+    border-block: 1px solid var(--belt-edge);
+    background:
+      repeating-linear-gradient(180deg, transparent 0 7px, var(--belt-stitch) 7px 8px),
+      var(--belt);
+    box-shadow: 0 10px 20px -10px rgb(6 9 52 / 0.5);
+    transition: background-color 360ms var(--ui-ease-out), border-color 360ms var(--ui-ease-out);
+  }
+  .ui-belt-pop {
+    animation: ui-belt-pop 460ms var(--ui-spring) both;
+  }
+  .ui-stripe-in {
+    animation: ui-stripe-in 380ms var(--ui-ease-out) both;
+  }
 }
