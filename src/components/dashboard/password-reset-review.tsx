@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { issuePasswordResetLink, dismissPasswordResetRequest } from "@/app/dashboard/actions";
+import { Button } from "@/components/portal/button";
 
 export type ResetRequest = {
   id: string;
@@ -67,22 +68,22 @@ export function PasswordResetReview({ request }: { request: ResetRequest }) {
           </div>
         </div>
         <div className="flex gap-3">
-          <button
-            type="button"
+          <Button type="button"
+            busy={busy === "issue"}
             disabled={busy !== null}
             onClick={issue}
-            className="ui-btn ui-btn-primary px-4 py-1.5 text-xs"
+            className="ui-btn-primary px-4 py-1.5 text-xs"
           >
-            {busy === "issue" ? "Issuing..." : "Issue reset link"}
-          </button>
-          <button
+            Issue reset link
+          </Button>
+          <Button busy={busy === "dismiss"}
             type="button"
             disabled={busy !== null}
             onClick={dismiss}
-            className="ui-btn ui-btn-quiet px-4 py-1.5 text-xs"
+            className="ui-btn-quiet px-4 py-1.5 text-xs"
           >
             {busy === "dismiss" ? "Dismissing..." : "Dismiss"}
-          </button>
+          </Button>
         </div>
       </div>
 
