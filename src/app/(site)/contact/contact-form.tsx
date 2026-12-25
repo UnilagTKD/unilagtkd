@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Field, inputClass } from "@/components/form/fields";
 import { submitContactMessage } from "./actions";
 import { BotProtection, type BotProtectionInput } from "@/components/form/bot-protection";
+import { Button } from "@/components/portal/button";
 
 export function ContactForm() {
   const [submitted, setSubmitted] = useState(false);
@@ -75,13 +76,13 @@ export function ContactForm() {
       {error && <p className="text-sm text-brand-red">{error}</p>}
       <BotProtection key={protectionVersion} action="contact" onChange={setProtection} />
 
-      <button
+      <Button
         type="submit"
-        disabled={submitting}
-        className="rounded-full bg-brand-red px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+        busy={submitting}
+        className="bg-brand-red px-6 py-2.5 text-sm text-white hover:bg-brand-red-dark"
       >
         {submitting ? "Sending..." : "Send Message"}
-      </button>
+      </Button>
     </form>
   );
 }
