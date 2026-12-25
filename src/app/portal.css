@@ -76,6 +76,23 @@
     animation: ui-spin 700ms linear infinite, ui-loader-in 220ms 300ms var(--ui-ease-out) both;
   }
 
+  /* ---- One small motion per kind of action ---- */
+  .ui-btn-mark { flex: none; width: 1.1em; height: 1.1em; }
+  .ui-btn-mark path { stroke-dasharray: 1; animation: ui-draw 340ms 60ms var(--ui-ease-out) both; }
+  .ui-swap-in { display: inline-flex; align-items: center; gap: 0.4rem; animation: ui-swap 240ms var(--ui-ease-out); }
+  .ui-plus, .ui-next, .ui-drop { display: inline-block; transition: transform 260ms var(--ui-ease-out); }
+  .ui-drop { flex: none; width: 1em; height: 1em; }
+  .ui-btn:active .ui-plus { transform: rotate(90deg); }
+  .ui-btn:active .ui-next { transform: translateX(4px); }
+  .ui-btn:active .ui-drop { transform: translateY(2px); }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-btn:hover .ui-plus { transform: rotate(90deg); }
+    .ui-btn:hover .ui-next { transform: translateX(4px); }
+    .ui-btn:hover .ui-drop { transform: translateY(2px); }
+  }
+  /* A form that a button reveals eases down from where the button was. */
+  .ui-open { animation: ui-open 280ms var(--ui-ease-out); transform-origin: top; }
+
   .ui-btn-primary { background: var(--brand-red); color: #fff; }
   .ui-btn-quiet { border-color: #c9cce0; background: #fff; color: #34374f; }
   .ui-btn-outline { border-color: var(--brand-red); background: #fff; color: var(--brand-red); }
