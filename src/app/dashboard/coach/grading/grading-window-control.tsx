@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { expectOk } from "@/lib/expect-ok";
 import { Field, inputClass } from "@/components/form/fields";
 import {
   addDays,
@@ -37,11 +38,11 @@ export function GradingWindowControl({
     setError(null);
     const form = new FormData(e.currentTarget);
     try {
-      await openGradingWindow({
+      expectOk(await openGradingWindow({
         opensAt: String(form.get("opensAt") || ""),
         closesAt: String(form.get("closesAt") || ""),
         note: String(form.get("note") || ""),
-      });
+      }));
       setOpening(false);
       router.refresh();
     } catch (err) {
@@ -55,7 +56,7 @@ export function GradingWindowControl({
     setBusy(true);
     setError(null);
     try {
-      await closeGradingWindow();
+      expectOk(await closeGradingWindow());
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not close the grading period");
@@ -71,7 +72,7 @@ export function GradingWindowControl({
       : "border-zinc-200 bg-zinc-50";
 
   return (
-    <div className={`rounded-xl border p-5 ${tone}`}>
+    <div className={`rounded-2xl border p-5 ${tone}`}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -108,7 +109,7 @@ export function GradingWindowControl({
               type="button"
               onClick={close}
               disabled={busy}
-              className="rounded-full border border-zinc-300 bg-white px-4 py-2 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-60"
+              className="ui-btn ui-btn-quiet bg-white px-4 py-2 text-sm"
             >
               {busy ? "Working..." : "Close Period"}
             </button>
@@ -117,7 +118,7 @@ export function GradingWindowControl({
               <button
                 type="button"
                 onClick={() => setOpening(true)}
-                className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+                className="ui-btn ui-btn-primary px-4 py-2 text-sm"
               >
                 Open Grading Period
               </button>
@@ -153,7 +154,7 @@ export function GradingWindowControl({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              className="ui-btn ui-btn-primary px-4 py-2 text-sm"
             >
               {busy ? "Opening..." : "Open Period"}
             </button>
@@ -163,7 +164,7 @@ export function GradingWindowControl({
                 setOpening(false);
                 setError(null);
               }}
-              className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+              className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
             >
               Cancel
             </button>
