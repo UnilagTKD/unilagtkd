@@ -9,12 +9,12 @@ export default async function DashboardSafetyPage() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="text-2xl font-bold text-brand-black">Injury &amp; Safety</h1>
+      <h1 className="ui-title">Injury &amp; Safety</h1>
       <p className="text-sm text-zinc-500">
         What to do when someone gets hurt in the dojang, and in what order.
       </p>
 
-      <div className="mt-6 rounded-xl border border-black/10 bg-white p-5">
+      <div className="ui-card mt-6 p-5">
         <h2 className="font-bold text-brand-black">How these fit together</h2>
         <p className="mt-2 text-sm leading-relaxed text-zinc-600">
           These are not three alternatives to pick between. They are one timeline.
@@ -36,7 +36,7 @@ export default async function DashboardSafetyPage() {
         <SafetyProtocols />
       </div>
 
-      <div className="mt-8 rounded-xl border border-brand-red/30 bg-brand-red/5 p-5">
+      <div className="mt-8 rounded-2xl border border-brand-red/30 bg-brand-red/5 p-5">
         <h2 className="font-bold text-brand-red">Stop and escalate immediately</h2>
         <p className="mt-2 text-sm text-zinc-700">
           No protocol on this page applies if any of these are present. Send the athlete
