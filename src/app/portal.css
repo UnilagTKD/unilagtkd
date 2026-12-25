@@ -44,4 +44,30 @@
     transition: transform 160ms var(--ui-ease-out), border-color 160ms ease;
   }
   .ui-tile:active { transform: scale(0.98); }
+
+  /* ---- Buttons ---- */
+  .ui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.25rem;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: transform 160ms var(--ui-ease-out), background-color 160ms ease,
+      border-color 160ms ease, color 160ms ease, opacity 160ms ease;
+  }
+  .ui-btn:active:not(:disabled) { transform: scale(0.96); }
+  .ui-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+  .ui-btn-primary { background: var(--brand-red); color: #fff; }
+  .ui-btn-quiet { border-color: #c9cce0; background: #fff; color: #34374f; }
+  .ui-btn-outline { border-color: var(--brand-red); background: #fff; color: var(--brand-red); }
+  @media (hover: hover) and (pointer: fine) {
+    .ui-btn-primary:hover:not(:disabled) { background: #a90c26; }
+    .ui-btn-quiet:hover:not(:disabled) { border-color: var(--brand-blue); color: var(--brand-blue); }
+    .ui-btn-outline:hover:not(:disabled) { background: var(--brand-red); color: #fff; }
+    .ui-tile:hover { border-color: #aab1e4; }
+  }
 }
