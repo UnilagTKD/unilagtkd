@@ -557,6 +557,8 @@ export const gradingRequests = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    // The grading they want to sit. Null on requests made before this was asked.
+    gradingId: uuid("grading_id").references(() => gradingEvents.id, { onDelete: "set null" }),
     // The belt the student is asking to grade to ("yellow", "blue", ...).
     targetBeltId: varchar("target_belt_id", { length: 20 }).notNull(),
     note: text("note"),
