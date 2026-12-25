@@ -1,7 +1,9 @@
 "use client";
+import { DownloadMark } from "@/components/portal/button";
 
 import { useState } from "react";
 import type { MemberRegisterRow } from "./member-register";
+import { Select } from "@/components/portal/select";
 
 const FILTERS = [
   { value: "undergraduate", label: "Undergraduates only" },
@@ -53,7 +55,8 @@ export function DownloadMembersButton({ rows }: { rows: MemberRegisterRow[] }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <select
+      <Select
+        aria-label="Members to download"
         value={filter}
         onChange={(e) => setFilter(e.target.value as (typeof FILTERS)[number]["value"])}
         className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs"
@@ -63,14 +66,14 @@ export function DownloadMembersButton({ rows }: { rows: MemberRegisterRow[] }) {
             {f.label}
           </option>
         ))}
-      </select>
+      </Select>
       <button
         type="button"
         onClick={download}
         disabled={filteredRows.length === 0}
         className="ui-btn ui-btn-primary px-4 py-1.5 text-xs"
       >
-        Download CSV ({filteredRows.length})
+        <DownloadMark /> Download CSV ({filteredRows.length})
       </button>
     </div>
   );
