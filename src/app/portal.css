@@ -599,6 +599,47 @@
 .ui-page > * > :nth-child(4) { animation-delay: 105ms; }
 .ui-page > * > :nth-child(n + 5) { animation-delay: 130ms; }
 
+/* The page plays its arrival when the sign-in cover parts, not underneath it. */
+[data-signing-in] .ui-page > * > * { animation: none; }
+
+/* ---- Sign-in cover: see components/portal/sign-in-takeover.ts ---- */
+.ui-takeover { position: fixed; inset: 0; z-index: 9999; overflow: hidden; color: #fff; user-select: none; }
+.ui-takeover-flood, .ui-takeover-band, .ui-takeover-half { position: absolute; inset: 0; }
+.ui-takeover-half { will-change: transform; }
+.ui-takeover-wave { position: absolute; border-radius: 999px; will-change: transform; }
+.ui-takeover-stage {
+  --mark: min(calc(var(--takeover-width) * 1.25), 92vh, 50rem);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.ui-takeover-mark { flex: none; width: var(--mark); aspect-ratio: 1; overflow: visible; }
+.ui-takeover-check, .ui-takeover-ring { transform-box: view-box; transform-origin: center; }
+.ui-takeover-ring { stroke: #fff; stroke-width: 5; opacity: 0; }
+.ui-takeover-ray { stroke: #fff; stroke-width: 7; stroke-dasharray: 1 2; opacity: 0; }
+.ui-takeover-belt { stroke: #fff; stroke-width: 44; stroke-dasharray: 1 2; }
+.ui-takeover-belt[data-part="shadow"] { stroke: #0b5a29; translate: 0 9px; }
+.ui-takeover-belt[data-part="stitch"] { stroke: #b9d5c3; stroke-width: 29; }
+.ui-takeover-belt[data-part="inner"] { stroke-width: 25; }
+.ui-takeover-words { max-width: min(calc(var(--takeover-width) - 3rem), 34rem); margin-top: calc(var(--mark) * -0.2); }
+.ui-takeover-words p:first-child {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.ui-takeover-words p:last-child { margin-top: 0.5rem; font-size: 1rem; }
+.ui-takeover-slash { position: absolute; top: 50%; left: 50%; height: 8px; border-radius: 999px; background: #f5c518; }
+
 @keyframes ui-rise { from { opacity: 0; transform: translateY(10px); } }
 @keyframes ui-panel { from { opacity: 0; transform: translateY(6px); } }
 @keyframes ui-grow { from { transform: scaleX(0); } }
