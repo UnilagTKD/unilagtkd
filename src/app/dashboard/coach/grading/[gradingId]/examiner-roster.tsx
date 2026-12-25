@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ReasonButton } from "@/components/dashboard/reason-button";
 import { expectOk } from "@/lib/expect-ok";
 import { appointChiefExaminer, removeExternalExaminer } from "../actions";
+import { Button } from "@/components/portal/button";
 
 export function ExaminerRoster({
   gradingId,
@@ -57,7 +58,7 @@ export function ExaminerRoster({
             {!readOnly && (
               <div className="flex flex-wrap items-center gap-2">
                 {!examiner.isChief && (
-                  <button
+                  <Button busy={busyId === examiner.id}
                     type="button"
                     disabled={busyId !== null}
                     onClick={async () => {
@@ -72,10 +73,10 @@ export function ExaminerRoster({
                         setBusyId(null);
                       }
                     }}
-                    className="ui-btn ui-btn-quiet px-3 py-1.5 text-xs"
+                    className="ui-btn-quiet px-3 py-1.5 text-xs"
                   >
                     {busyId === examiner.id ? "Working..." : "Make chief examiner"}
-                  </button>
+                  </Button>
                 )}
                 <ReasonButton
                   label="Remove"
