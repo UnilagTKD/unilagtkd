@@ -1,16 +1,45 @@
 import "server-only";
 
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { users, memberProfiles, dues, gradingWindows } from "@/db/schema";
 import {
+  users,
+  memberProfiles,
+  dues,
+  gradingCandidates,
+  gradingEvents,
+  gradingExaminerInvites,
+  gradingExaminerMarks,
+  gradingWindows,
+} from "@/db/schema";
+import {
+  buildPromotion,
+  beltById,
+  canPromoteTo,
+  computeResult,
+  criteriaFor,
+  decisionDiffers,
   gradingWindowState,
+  isPromoting,
+  rankById,
   resolveRank,
   type EligibilityInput,
   type GradingWindowState,
 } from "@/lib/grading";
 import { attendanceStatsFor } from "@/lib/attendance-data";
 import type { AttendanceStats } from "@/lib/attendance";
+import { memberAge } from "@/lib/members";
+import {
+  behaviouralScores,
+  buildReportSheet,
+  technicalScores,
+  type ReportSheet,
+} from "@/lib/report-card";
+
+export type GradingClient = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Ordinary dues only. A grading's own fee is checked before results go out. */
+export const NOT_A_GRADING_FEE = and(isNull(dues.gradingId), isNull(dues.gradingRequestId));
 
 // Read helpers shared by the grading pages and the grading server actions.
 //
@@ -78,7 +107,7 @@ export async function loadEligibilityContext(
     db
       .select({ outstanding: sql<number>`count(${dues.id})`.mapWith(Number) })
       .from(dues)
-      .where(and(eq(dues.userId, userId), eq(dues.paid, false))),
+      .where(and(eq(dues.userId, userId), eq(dues.paid, false), NOT_A_GRADING_FEE)),
   ]);
 
   const resolved = resolveRank(member.beltGrade);
@@ -95,5 +124,220 @@ export async function loadEligibilityContext(
     outstandingDues: duesRow?.outstanding ?? 0,
     rankAttainedAt: member.rankAttainedAt,
     joinedAt: member.joinedAt,
+  };
+}
+
+/**
+ * Everything on one grading: candidates with their worked-out results, the
+ * examiners still on the panel, fees, and what stops it going out. The panel
+ * page and the approval and publishing actions all read this, so what a coach
+ * is told matches what is enforced.
+ */
+export async function loadGradingPanel(gradingId: string, client: GradingClient = db) {
+  const [grading] = await client
+    .select()
+    .from(gradingEvents)
+    .where(eq(gradingEvents.id, gradingId))
+    .limit(1);
+  if (!grading) return null;
+
+  const rows = await client
+    .select({
+      candidate: gradingCandidates,
+      fullName: memberProfiles.fullName,
+      dob: memberProfiles.dob,
+      email: users.email,
+    })
+    .from(gradingCandidates)
+    .innerJoin(users, eq(users.id, gradingCandidates.userId))
+    .leftJoin(memberProfiles, eq(memberProfiles.userId, gradingCandidates.userId))
+    .where(eq(gradingCandidates.gradingId, gradingId));
+  const examiners = await client
+    .select()
+    .from(gradingExaminerInvites)
+    .where(
+      and(eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.removedAt))
+    )
+    .orderBy(asc(gradingExaminerInvites.createdAt));
+  const marks = await client
+    .select({ mark: gradingExaminerMarks, invite: gradingExaminerInvites })
+    .from(gradingExaminerMarks)
+    .innerJoin(gradingExaminerInvites, eq(gradingExaminerInvites.id, gradingExaminerMarks.inviteId))
+    .where(
+      and(eq(gradingExaminerInvites.gradingId, gradingId), isNull(gradingExaminerInvites.removedAt))
+    )
+    .orderBy(asc(gradingExaminerMarks.submittedAt));
+  const charges = await client
+    .select({
+      id: dues.id,
+      userId: dues.userId,
+      amount: dues.amount,
+      paid: dues.paid,
+      paymentClaimed: dues.paymentClaimed,
+      receiptNo: dues.receiptNo,
+    })
+    .from(dues)
+    .where(eq(dues.gradingId, gradingId));
+
+  const chief = examiners.find((examiner) => examiner.isChiefExaminer);
+
+  const candidates = rows
+    .map(({ candidate, fullName, dob, email }) => {
+      const from = rankById(candidate.fromRank);
+      const to = beltById(candidate.toBelt);
+      const promotion = from && to && canPromoteTo(from, to) ? buildPromotion(from, to) : null;
+      const examinerMarks = marks
+        .filter(({ mark }) => mark.candidateId === candidate.id)
+        .map(({ mark, invite }) => ({
+          id: mark.id,
+          inviteId: invite.id,
+          examinerName: invite.examinerName,
+          submittedAt: mark.submittedAt,
+          notes: mark.notes,
+          locked: mark.locked,
+          scores: technicalScores(mark),
+        }));
+      const result = computeResult({
+        scores: technicalScores(candidate),
+        behaviouralScores: behaviouralScores(candidate),
+        notExamined: candidate.notExamined,
+        examinerScores: examinerMarks.map((mark) => mark.scores),
+      });
+      return {
+        ...candidate,
+        name: fullName ?? email,
+        age: memberAge(dob, grading.date),
+        from,
+        to,
+        promotion,
+        examinerMarks,
+        result,
+        charge: charges.find((charge) => charge.userId === candidate.userId) ?? null,
+        sitting: candidate.outcome !== "absent" && candidate.outcome !== "withdrawn",
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return { grading, candidates, examiners, chief, charges, problems: findProblems() };
+
+  function findProblems(): string[] {
+    const problems: string[] = [];
+    const sitting = candidates.filter((c) => c.sitting);
+    if (sitting.length === 0) {
+      problems.push("Nobody is sitting this grading.");
+      return problems;
+    }
+    if (examiners.length > 0 && !chief) problems.push("Choose the chief examiner.");
+    for (const c of sitting) {
+      if (!c.promotion) {
+        problems.push(`${c.name}: the rank entered for is no longer valid. Remove and re-enter them.`);
+        continue;
+      }
+      if (c.result.missing.length > 0) {
+        problems.push(`${c.name}: marks missing for ${c.result.missing.join(", ")}.`);
+      } else if (
+        isPromoting(c.outcome) &&
+        !c.promotion.awardable.some((rank) => rank.id === c.awardedRank)
+      ) {
+        problems.push(`${c.name}: choose the grade to award.`);
+      }
+      if (decisionDiffers(c.result.band, c.decision) && !c.examinerNotes) {
+        problems.push(`${c.name}: the decision goes against the marks, so say why in the remarks.`);
+      }
+      for (const examiner of examiners) {
+        const mark = c.examinerMarks.find((m) => m.inviteId === examiner.id);
+        const complete =
+          mark?.locked &&
+          criteriaFor(c.notExamined).every((criterion) => mark.scores[criterion.id] !== null);
+        if (!complete) problems.push(`${c.name}: waiting for ${examiner.examinerName}'s marks.`);
+      }
+      if (c.charge && !c.charge.paid && !c.feeNote) {
+        problems.push(
+          c.charge.paymentClaimed
+            ? `${c.name}: the Treasurer has not confirmed the grading fee.`
+            : `${c.name}: the grading fee is unpaid.`
+        );
+      }
+    }
+    return problems;
+  }
+}
+
+export type GradingPanel = NonNullable<Awaited<ReturnType<typeof loadGradingPanel>>>;
+
+export function sheetForCandidate(
+  panel: GradingPanel,
+  candidate: GradingPanel["candidates"][number],
+  approver: string | null
+): ReportSheet {
+  return buildReportSheet({
+    ...candidate,
+    examinerScores: candidate.examinerMarks.map((mark) => mark.scores),
+    // With no outside panel, the coach or admin who approves signs as chief.
+    chiefExaminer: panel.chief?.examinerName ?? approver,
+    gradingTitle: panel.grading.title,
+    gradingDate: panel.grading.date,
+  });
+}
+
+/**
+ * One published report card. Gradings published before cards were kept are
+ * rebuilt from the marks on file.
+ */
+export async function loadReportCard(candidateId: string) {
+  const [row] = await db
+    .select({
+      gradingId: gradingCandidates.gradingId,
+      userId: gradingCandidates.userId,
+      outcome: gradingCandidates.outcome,
+      sheet: gradingCandidates.resultSheet,
+      status: gradingEvents.status,
+    })
+    .from(gradingCandidates)
+    .innerJoin(gradingEvents, eq(gradingEvents.id, gradingCandidates.gradingId))
+    .where(eq(gradingCandidates.id, candidateId))
+    .limit(1);
+  if (!row || row.status !== "published") return null;
+  if (row.outcome === "absent" || row.outcome === "withdrawn" || row.outcome === "pending") return null;
+  if (row.sheet) return { userId: row.userId, sheet: row.sheet };
+
+  const panel = await loadGradingPanel(row.gradingId);
+  const candidate = panel?.candidates.find((c) => c.id === candidateId);
+  return panel && candidate
+    ? { userId: row.userId, sheet: sheetForCandidate(panel, candidate, null) }
+    : null;
+}
+
+/** The earliest promotion this member has not been congratulated on yet. */
+export async function pendingCelebration(userId: string) {
+  const [row] = await db
+    .select({
+      id: gradingCandidates.id,
+      previousBeltGrade: gradingCandidates.previousBeltGrade,
+      awardedRank: gradingCandidates.awardedRank,
+      outcome: gradingCandidates.outcome,
+      gradingTitle: gradingEvents.title,
+    })
+    .from(gradingCandidates)
+    .innerJoin(gradingEvents, eq(gradingEvents.id, gradingCandidates.gradingId))
+    .where(
+      and(
+        eq(gradingCandidates.userId, userId),
+        eq(gradingEvents.status, "published"),
+        isNotNull(gradingCandidates.promotionAppliedAt),
+        isNotNull(gradingCandidates.awardedRank),
+        sql`${gradingCandidates.celebratedRank} is distinct from ${gradingCandidates.awardedRank}`
+      )
+    )
+    .orderBy(asc(gradingCandidates.promotionAppliedAt))
+    .limit(1);
+  const to = rankById(row?.awardedRank);
+  if (!row || !to) return null;
+  return {
+    id: row.id,
+    fromRankId: resolveRank(row.previousBeltGrade).rank.id,
+    toRankId: to.id,
+    trial: row.outcome === "trial_pass",
+    gradingTitle: row.gradingTitle,
   };
 }
