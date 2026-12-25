@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Field, inputClass } from "@/components/form/fields";
 import { requestPasswordReset } from "./actions";
+import { Button } from "@/components/portal/button";
 
 export function ForgotForm() {
   const [email, setEmail] = useState("");
@@ -54,13 +55,13 @@ export function ForgotForm() {
         />
       </Field>
 
-      <button
+      <Button
         type="submit"
-        disabled={loading}
-        className="w-full rounded-full bg-brand-red px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+        busy={loading}
+        className="w-full bg-brand-red px-6 py-2.5 text-sm text-white hover:bg-brand-red-dark"
       >
         {loading ? "Sending..." : "Request Password Reset"}
-      </button>
+      </Button>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
       <p className="text-center text-sm text-zinc-500">
