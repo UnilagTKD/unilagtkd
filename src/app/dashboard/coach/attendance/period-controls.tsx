@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { closeAttendancePeriod, openAttendancePeriod } from "./period-actions";
 import { Field, inputClass } from "@/components/form/fields";
 import { lagosToday } from "@/lib/members";
+import { Button } from "@/components/portal/button";
 
 export function AttendancePeriodControls({ active }: { active: { id: string; name: string; startsOn: string } | null }) {
   const router = useRouter();
@@ -21,7 +22,7 @@ export function AttendancePeriodControls({ active }: { active: { id: string; nam
       }}>
         <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Finish recording attendance first. Ending this period freezes its records and percentages for review. It cannot be reopened or edited.</p>
         <Field label="Last day of this period"><input className={inputClass} name="endsOn" type="date" min={active.startsOn} max={lagosToday()} defaultValue={lagosToday()} required /></Field>
-        <div className="flex flex-wrap gap-3"><button disabled={busy} className="ui-btn ui-btn-primary px-4 py-2 text-sm">{busy ? "Saving archive..." : "End and archive period"}</button><button type="button" disabled={busy} onClick={() => setConfirmClose(false)} className="text-sm text-zinc-600">Cancel</button></div>
+        <div className="flex flex-wrap gap-3"><Button busy={busy} className="ui-btn-primary px-4 py-2 text-sm">{busy ? "Saving archive..." : "End and archive period"}</Button><button type="button" disabled={busy} onClick={() => setConfirmClose(false)} className="text-sm text-zinc-600">Cancel</button></div>
       </form>}
     </> : <form className="space-y-3" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setMessage(null); const form = new FormData(event.currentTarget);
@@ -32,7 +33,7 @@ export function AttendancePeriodControls({ active }: { active: { id: string; nam
       <Field label="Period / semester name"><input name="name" className={inputClass} placeholder="2026/2027 First Semester" minLength={2} maxLength={150} required /></Field>
       <Field label="Start date"><input name="startsOn" type="date" className={inputClass} defaultValue={lagosToday()} max={lagosToday()} required /></Field>
       <Field label="Notes (optional)"><textarea name="notes" rows={2} maxLength={2000} className={inputClass} /></Field>
-      <button disabled={busy} className="ui-btn bg-brand-blue text-white px-4 py-2 text-sm">{busy ? "Starting..." : "Start new attendance period"}</button>
+      <Button busy={busy} className="bg-brand-blue text-white px-4 py-2 text-sm">{busy ? "Starting..." : "Start new attendance period"}</Button>
     </form>}
     {message && <p role="status" className="text-sm text-zinc-700">{message}</p>}
   </section>;
