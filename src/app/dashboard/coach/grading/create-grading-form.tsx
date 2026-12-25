@@ -8,6 +8,7 @@ import { expectOk } from "@/lib/expect-ok";
 import { Field, inputClass } from "@/components/form/fields";
 import { toDateInput } from "@/lib/grading";
 import { createGrading } from "./actions";
+import { Button } from "@/components/portal/button";
 
 export function CreateGradingForm({ lastDate }: { lastDate: string | null }) {
   const router = useRouter();
@@ -44,7 +45,7 @@ export function CreateGradingForm({ lastDate }: { lastDate: string | null }) {
         onClick={() => setOpen(true)}
         className="ui-btn ui-btn-primary px-4 py-2 text-sm"
       >
-        + New Grading
+        <span aria-hidden className="ui-plus">+</span> New Grading
       </button>
     );
   }
@@ -52,7 +53,7 @@ export function CreateGradingForm({ lastDate }: { lastDate: string | null }) {
   return (
     <form
       onSubmit={onSubmit}
-      className="ui-card w-full space-y-4 p-5"
+      className="ui-open ui-card w-full space-y-4 p-5"
     >
       <Field label="Title">
         <input
@@ -97,13 +98,13 @@ export function CreateGradingForm({ lastDate }: { lastDate: string | null }) {
       </Field>
       {error && <p className="text-sm text-brand-red">{error}</p>}
       <div className="flex gap-3">
-        <button
+        <Button
           type="submit"
-          disabled={submitting}
-          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+          busy={submitting}
+          className="ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Creating..." : "Create Grading"}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => setOpen(false)}
