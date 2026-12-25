@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   bandLabel,
   decideOutcome,
-  isPromoting,
   computeResult,
   BEHAVIOURAL_CRITERIA,
   GRADING_CRITERIA,
@@ -31,6 +30,7 @@ import {
   saveCandidateScores,
   setCandidateAttendance,
 } from "../actions";
+import { Button } from "@/components/portal/button";
 
 export type PanelCandidate = {
   id: string;
@@ -38,7 +38,10 @@ export type PanelCandidate = {
   fromLabel: string;
   toLabel: string;
   poomsae: string[];
-  awardable: { id: string; label: string }[];
+  /** Ranks a pass may award, lowest first. */
+  awardChoices: string[];
+  /** Filled in to start with when the entry can only lead to one rank. */
+  onlyAward: string | null;
   externallyCertified: boolean;
   valid: boolean;
   isDouble: boolean;
@@ -86,7 +89,7 @@ export function CandidateScoring({
   const [behaviour, setBehaviour] = useState(candidate.behaviouralScores);
   const [notExamined, setNotExamined] = useState(candidate.notExamined);
   const [notes, setNotes] = useState(candidate.notes);
-  const [award, setAward] = useState(candidate.awardedRankId ?? "");
+  const [award, setAward] = useState(candidate.awardedRankId ?? candidate.onlyAward ?? "");
   const [decision, setDecision] = useState(candidate.decision);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -461,7 +464,7 @@ export function CandidateScoring({
                       edited();
                       setAward(next);
                     }}
-                    awardable={outcome && isPromoting(outcome) ? candidate.awardable : []}
+                    candidate={candidate}
                   />
                 )}
                 <label className="mt-3 block">
@@ -481,15 +484,15 @@ export function CandidateScoring({
                   />
                 </label>
                 <div className="mt-3 flex items-center gap-3">
-                  <button
+                  <Button
                     type="button"
-                    disabled={busy}
+                    busy={busy} saved={saved}
                     onClick={save}
-                    className="ui-btn ui-btn-primary px-4 py-2 text-sm"
+                    className="ui-btn-primary px-4 py-2 text-sm"
                   >
                     {busy ? "Saving..." : "Save marks"}
-                  </button>
-                  {saved && <span className="text-sm text-green-700">Saved.</span>}
+                  </Button>
+                  
                 </div>
               </>
             )}
