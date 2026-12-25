@@ -35,9 +35,9 @@ export function ProfilePictureForm({ initialPicture }: { initialPicture: string 
   }
 
   return (
-    <section className="space-y-3 rounded-xl border border-black/10 bg-white p-4 sm:p-6">
+    <section className="ui-card space-y-3 p-4 sm:p-6">
       <div>
-        <h2 className="font-semibold text-brand-black">Profile picture</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-brand-black">Profile picture</h2>
         <p className="mt-1 text-xs text-zinc-500">
           Change your picture here. It updates immediately and does not require profile
           detail approval.
@@ -63,7 +63,7 @@ export function ProfilePictureForm({ initialPicture }: { initialPicture: string 
         type="button"
         onClick={savePicture}
         disabled={!changed || uploading || saving}
-        className="rounded-full bg-brand-red px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-red-dark disabled:opacity-60"
+        className="ui-btn ui-btn-primary px-6 py-2.5 text-sm"
       >
         {saving ? "Saving..." : "Save picture"}
       </button>
