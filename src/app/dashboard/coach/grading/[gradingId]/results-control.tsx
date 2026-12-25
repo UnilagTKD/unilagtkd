@@ -33,7 +33,8 @@ export function ResultsControl({
     <ReasonButton
       label="Cancel grading"
       prompt="Cancel this grading? Unpaid fees are removed and waiting requests are declined. This cannot be undone."
-      confirmLabel="Cancel this grading"
+      hold
+        confirmLabel="Hold to cancel grading"
       action={(reason) => cancelGrading(gradingId, reason)}
     />
   );
@@ -74,7 +75,8 @@ export function ResultsControl({
                 className={primary}
                 needsText={false}
                 prompt={`${passing} candidate${passing === 1 ? "" : "s"} passed. Publishing updates belts and shows everyone their result.`}
-                confirmLabel="Publish results"
+                hold
+        confirmLabel="Hold to publish"
                 action={() => publishGrading(gradingId)}
               />
             ) : (
