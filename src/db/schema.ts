@@ -517,6 +517,8 @@ export const gradingExaminerMarks = pgTable(
     scoreCombinations: integer("score_combinations"),
     notes: text("notes"),
     submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    // Submitted marks are final unless a coach reopens them.
+    locked: boolean("locked").notNull().default(true),
   },
   (t) => [
     unique("grading_examiner_marks_invite_candidate_unique").on(t.inviteId, t.candidateId),
