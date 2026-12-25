@@ -62,7 +62,7 @@ export function DuesChargeForm({ students, existingDebt = false }: { students: {
             setError(null);
             setOpen(true);
           }}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {existingDebt ? "+ Allocate debt" : "+ New Dues Charge"}
         </button>
@@ -72,7 +72,7 @@ export function DuesChargeForm({ students, existingDebt = false }: { students: {
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-lg border border-black/10 p-4 sm:grid-cols-3">
+    <form onSubmit={onSubmit} className="grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-3">
       <Field label="Member">
         <select name="userId" required className={inputClass} defaultValue="">
           <option value="" disabled>
@@ -98,7 +98,7 @@ export function DuesChargeForm({ students, existingDebt = false }: { students: {
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : existingDebt ? "Allocate debt" : "Add Charge"}
         </button>
@@ -106,7 +106,7 @@ export function DuesChargeForm({ students, existingDebt = false }: { students: {
           type="button"
           disabled={submitting}
           onClick={() => setOpen(false)}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>
