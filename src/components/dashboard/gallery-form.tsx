@@ -46,7 +46,7 @@ export function GalleryForm({ initial }: { initial?: typeof galleryItems.$inferS
       <button
         type="button"
         onClick={() => { setImageUrl(initial?.imageUrl ?? ""); setError(null); setOpen(true); }}
-        className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white hover:bg-brand-red-dark"
+        className="ui-btn ui-btn-primary px-4 py-2 text-sm"
       >
         {initial ? "Edit" : "+ Add Photo"}
       </button>
@@ -54,7 +54,7 @@ export function GalleryForm({ initial }: { initial?: typeof galleryItems.$inferS
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-4 rounded-lg border border-black/10 p-4 sm:grid-cols-2">
+    <form onSubmit={onSubmit} className="grid gap-4 rounded-xl border border-(--ui-line) p-4 sm:grid-cols-2">
       <Field label="Photo" className="sm:col-span-2">
         <PhotoUpload
           value={imageUrl}
@@ -84,7 +84,7 @@ export function GalleryForm({ initial }: { initial?: typeof galleryItems.$inferS
         <button
           type="submit"
           disabled={submitting}
-          className="rounded-full bg-brand-red px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          className="ui-btn ui-btn-primary px-4 py-2 text-sm"
         >
           {submitting ? "Saving..." : "Save"}
         </button>
@@ -95,7 +95,7 @@ export function GalleryForm({ initial }: { initial?: typeof galleryItems.$inferS
             setImageUrl("");
             setImageError(null);
           }}
-          className="rounded-full border border-zinc-300 px-4 py-2 text-sm font-medium text-zinc-700"
+          className="ui-btn ui-btn-quiet px-4 py-2 text-sm"
         >
           Cancel
         </button>
