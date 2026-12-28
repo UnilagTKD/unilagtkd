@@ -27,6 +27,7 @@ import {
   recordDanCertificate,
   removeGradingCandidate,
   reopenExaminerMarks,
+  saveBehaviourMarks,
   saveCandidateScores,
   setCandidateAttendance,
 } from "../actions";
@@ -58,6 +59,12 @@ export type PanelCandidate = {
   notExamined: string[];
   scores: CriterionScores;
   behaviouralScores: BehaviouralScores;
+  /** The coach whose behavioural marks must be in, when one is appointed. */
+  headCoach: { id: string; name: string } | null;
+  viewerId: string;
+  viewerIsCoach: boolean;
+  /** Every coach's saved behavioural marks. */
+  behaviourMarks: { coachId: string; coachName: string; isHead: boolean; scores: BehaviouralScores }[];
   examinerMarks: {
     id: string;
     examinerName: string;
@@ -97,9 +104,23 @@ export function CandidateScoring({
 
   const sitting = candidate.outcome !== "absent" && candidate.outcome !== "withdrawn";
   const locked = readOnly || candidate.isSelf;
+  // Only coaches mark behaviour. With a head coach, each coach's marks are their own
+  // and the result averages them; the head coach's must be in.
+  const headMode = candidate.headCoach !== null;
+  const behaviourLocked = locked || !candidate.viewerIsCoach;
+  const shownBehaviour = behaviour;
+  const liveMarks = headMode
+    ? [
+        ...candidate.behaviourMarks.filter((mark) => mark.coachId !== candidate.viewerId),
+        ...(candidate.viewerIsCoach
+          ? [{ coachId: candidate.viewerId, isHead: candidate.viewerId === candidate.headCoach?.id, scores: behaviour }]
+          : []),
+      ]
+    : [];
   const result = computeResult({
     scores,
-    behaviouralScores: behaviour,
+    behaviouralScores: headMode ? (liveMarks.find((mark) => mark.isHead)?.scores ?? {}) : behaviour,
+    coachBehaviour: liveMarks.filter((mark) => !mark.isHead).map((mark) => mark.scores),
     notExamined,
     examinerScores: candidate.examinerMarks.map((mark) => mark.scores),
   });
@@ -125,6 +146,9 @@ export function CandidateScoring({
           awardedRankId: award || null,
         })
       );
+      if (headMode && candidate.viewerIsCoach) {
+        expectOk(await saveBehaviourMarks({ candidateId: candidate.id, behaviouralScores: behaviour }));
+      }
       setSaved(true);
       router.refresh();
     } catch (err) {
@@ -340,6 +364,22 @@ export function CandidateScoring({
 
               <section>
                 <h3 className="text-sm font-semibold text-brand-black">Behavioural</h3>
+                <p className="mt-0.5 text-xs text-zinc-500">
+                  Marked by coaches and counts for 40% of the result.
+                  {candidate.headCoach ? " Head coach: " + candidate.headCoach.name + ". Every coach's marks are averaged." : ""}
+                  {!candidate.viewerIsCoach ? " Only coaches can enter these." : ""}
+                </p>
+                {headMode && candidate.behaviourMarks.length > 0 && (
+                  <ul className="mt-1 space-y-0.5 text-xs text-zinc-600">
+                    {candidate.behaviourMarks.map((mark) => (
+                      <li key={mark.coachId}>
+                        {mark.coachName}
+                        {mark.isHead ? " (head coach)" : ""}:{" "}
+                        {BEHAVIOURAL_CRITERIA.map((criterion) => mark.scores[criterion.id] ?? "–").join(", ")}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 <ul className="mt-2 divide-y divide-(--ui-line)">
                   {BEHAVIOURAL_CRITERIA.map((criterion) => (
                     <li key={criterion.id} className="flex items-center justify-between gap-3 py-2">
@@ -349,7 +389,7 @@ export function CandidateScoring({
                         {criterion.id === "attendance" && (
                           <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-600">
                             Register: {candidate.attendance.label}
-                            {!locked && candidate.attendance.suggested !== null && (
+                            {!behaviourLocked && candidate.attendance.suggested !== null && (
                               <button
                                 type="button"
                                 className="font-medium text-brand-red hover:underline"
@@ -367,9 +407,9 @@ export function CandidateScoring({
                           </span>
                         )}
                       </span>
-                      {locked ? (
+                      {behaviourLocked ? (
                         <span className="text-sm font-semibold">
-                          {behaviour[criterion.id] ?? "–"}/{MAX_CRITERION_SCORE}
+                          {shownBehaviour[criterion.id] ?? "–"}/{MAX_CRITERION_SCORE}
                         </span>
                       ) : (
                         <input

@@ -210,22 +210,31 @@ async function correctAccountEmailCore(currentEmailInput: string, newEmailInput:
 // ---------- User / role management (Admin) ----------
 
 async function updateUserRoleCore(userId: string, role: UserRole) {
-  const caller = await requireRole(["admin"]);
+  // Only an existing admin or coach can appoint an admin; coaches can do nothing else here.
+  const caller = await requireRole(["admin", "coach"]);
   validate(recordId, userId);
   if (userId === caller.id) {
     throw new Error("You cannot change your own role.");
   }
-  const assignableRoles: UserRole[] = ["student", "coach", "exco", "alumni"];
+  const assignableRoles: UserRole[] = ["student", "coach", "exco", "alumni", "admin"];
   if (!assignableRoles.includes(role)) {
     throw new Error("That role cannot be assigned here.");
+  }
+  if (caller.role === "coach" && role !== "admin") {
+    throw new Error("Coaches can only appoint admins.");
+  }
+  if (role === "admin") {
+    const [target] = await db.select({ status: users.status }).from(users).where(eq(users.id, userId));
+    if (!target || target.status !== "active") throw new Error("Choose an active registered account.");
   }
   // An executive office only means something for exco members, so drop it
   // whenever someone is moved off the exco role.
   const updated = await db
     .update(users)
-    .set({ role, ...(role === "exco" ? {} : { excoPosition: null }) })
+    // An admin keeps any executive office they already hold.
+    .set({ role, ...(role === "exco" || role === "admin" ? {} : { excoPosition: null }) })
     .where(and(eq(users.id, userId), ne(users.role, role))).returning({ id: users.id });
-  securityLog("role_changed", { actorId: caller.id, targetId: userId });
+  securityLog(role === "admin" ? "admin_appointed" : "role_changed", { actorId: caller.id, targetId: userId });
   updateTag(PUBLIC_CONTENT_TAG);
   revalidatePath("/dashboard/exco");
   revalidatePath("/dashboard/coach");

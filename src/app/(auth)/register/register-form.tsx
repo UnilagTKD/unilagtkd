@@ -6,7 +6,8 @@ import { useForm, useWatch, type FieldErrors, type Path } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { applicationSchema, type ApplicationInput } from "@/lib/validation/application";
-import { BELT_SYSTEM, BANK_DETAILS } from "@/lib/constants";
+import { BANK_DETAILS } from "@/lib/constants";
+import { RANKS } from "@/lib/grading";
 import { Field, inputClass } from "@/components/form/fields";
 import { PhotoUpload } from "@/components/form/photo-upload";
 import { submitApplication } from "./actions";
@@ -358,10 +359,10 @@ export function RegisterForm({ subCommittees, semester }: { subCommittees: SubCo
                     className={inputClass}
                     defaultValue=""
                   >
-                    <option value="">Select belt colour</option>
-                    {BELT_SYSTEM.map(({ belt }) => (
-                      <option key={belt} value={belt}>
-                        {belt}
+                    <option value="">Select belt and geup</option>
+                    {RANKS.map((rank) => (
+                      <option key={rank.id} value={`${rank.belt} ${rank.grade}`}>
+                        {rank.belt}, {rank.grade}
                       </option>
                     ))}
                   </Select>

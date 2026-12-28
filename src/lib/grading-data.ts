@@ -10,6 +10,7 @@ import {
   gradingEvents,
   gradingExaminerInvites,
   gradingExaminerMarks,
+  gradingBehaviourMarks,
   gradingWindows,
 } from "@/db/schema";
 import {
@@ -30,8 +31,11 @@ import {
 import { attendanceStatsFor } from "@/lib/attendance-data";
 import type { AttendanceStats } from "@/lib/attendance";
 import { memberAge } from "@/lib/members";
+
+
 import {
   behaviouralScores,
+  resolveBehaviour,
   buildReportSheet,
   technicalScores,
   type ReportSheet,
@@ -181,6 +185,25 @@ export async function loadGradingPanel(gradingId: string, client: GradingClient 
     .where(eq(dues.gradingId, gradingId));
 
   const chief = examiners.find((examiner) => examiner.isChiefExaminer);
+  const coachMarks = await client
+    .select({
+      mark: gradingBehaviourMarks,
+      coachName: memberProfiles.fullName,
+      coachEmail: users.email,
+    })
+    .from(gradingBehaviourMarks)
+    .innerJoin(gradingCandidates, eq(gradingCandidates.id, gradingBehaviourMarks.candidateId))
+    .innerJoin(users, eq(users.id, gradingBehaviourMarks.coachId))
+    .leftJoin(memberProfiles, eq(memberProfiles.userId, gradingBehaviourMarks.coachId))
+    .where(eq(gradingCandidates.gradingId, gradingId));
+  const headCoach = grading.headCoachId
+    ? await client
+        .select({ id: users.id, name: memberProfiles.fullName, email: users.email })
+        .from(users)
+        .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
+        .where(eq(users.id, grading.headCoachId))
+        .then(([row]) => (row ? { id: row.id, name: row.name ?? row.email } : null))
+    : null;
 
   const candidates = rows
     .map(({ candidate, fullName, dob, email }) => {
@@ -198,9 +221,24 @@ export async function loadGradingPanel(gradingId: string, client: GradingClient 
           locked: mark.locked,
           scores: technicalScores(mark),
         }));
+      // Behaviour is marked by coaches: the head coach's marks averaged with the rest.
+      const behaviourMarks = coachMarks
+        .filter(({ mark }) => mark.candidateId === candidate.id)
+        .map(({ mark, coachName, coachEmail }) => ({
+          ...mark,
+          coachName: coachName ?? coachEmail,
+          isHead: mark.coachId === grading.headCoachId,
+          scores: behaviouralScores(mark),
+        }));
+      const { head: behaviour, others: otherCoaches } = resolveBehaviour({
+        headCoachId: grading.headCoachId,
+        own: candidate,
+        marks: behaviourMarks,
+      });
       const result = computeResult({
         scores: technicalScores(candidate),
-        behaviouralScores: behaviouralScores(candidate),
+        behaviouralScores: behaviour,
+        coachBehaviour: otherCoaches,
         notExamined: candidate.notExamined,
         examinerScores: examinerMarks.map((mark) => mark.scores),
       });
@@ -212,6 +250,9 @@ export async function loadGradingPanel(gradingId: string, client: GradingClient 
         to,
         promotion,
         examinerMarks,
+        behaviour,
+        behaviourMarks,
+        otherCoaches,
         result,
         charge: charges.find((charge) => charge.userId === candidate.userId) ?? null,
         sitting: candidate.outcome !== "absent" && candidate.outcome !== "withdrawn",
@@ -219,7 +260,7 @@ export async function loadGradingPanel(gradingId: string, client: GradingClient 
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  return { grading, candidates, examiners, chief, charges, problems: findProblems() };
+  return { grading, candidates, examiners, chief, headCoach, charges, problems: findProblems() };
 
   function findProblems(): string[] {
     const problems: string[] = [];
@@ -252,6 +293,9 @@ export async function loadGradingPanel(gradingId: string, client: GradingClient 
           criteriaFor(c.notExamined).every((criterion) => mark.scores[criterion.id] !== null);
         if (!complete) problems.push(`${c.name}: waiting for ${examiner.examinerName}'s marks.`);
       }
+      if (headCoach && !c.behaviourMarks.some((mark) => mark.isHead)) {
+        problems.push(`${c.name}: waiting for ${headCoach.name}'s behavioural marks.`);
+      }
       if (c.charge && !c.charge.paid && !c.feeNote) {
         problems.push(
           c.charge.paymentClaimed
@@ -274,6 +318,8 @@ export function sheetForCandidate(
   return buildReportSheet({
     ...candidate,
     examinerScores: candidate.examinerMarks.map((mark) => mark.scores),
+    behaviour: candidate.behaviour,
+    coachBehaviour: candidate.otherCoaches,
     // With no outside panel, the coach or admin who approves signs as chief.
     chiefExaminer: panel.chief?.examinerName ?? approver,
     gradingTitle: panel.grading.title,

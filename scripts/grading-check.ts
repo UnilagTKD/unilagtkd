@@ -206,6 +206,9 @@ check("report card order", criteriaFor().map((c) => c.id), [
 check("white belts skip self-defence and breaking", defaultNotExamined(rank("10th-geup")), ["hoshinsul", "kyukpa"]);
 check("coloured belts are tested on everything", defaultNotExamined(rank("8th-geup")), []);
 check("full marks", computeResult(full(10, 10)).percentage, 100);
+check("technical counts for 60% and behaviour for 40%", [computeResult(full(10, 0)).percentage, computeResult(full(0, 10)).percentage, computeResult(full(8, 5)).percentage], [60, 40, 68]);
+const coachAvg = computeResult({ ...full(10, 8), coachBehaviour: [every(BEHAVIOURAL_CRITERIA, 4)] });
+check("behaviour averages every coach's marks", [coachAvg.behavioural[0].score, coachAvg.behavioural[0].aggregate, coachAvg.percentage], [8, 6, 84]);
 check("totals are out of 90 and 50", [computeResult(full(7, 7)).technicalTotal.max, computeResult(full(7, 7)).behaviouralTotal.max], [90, 50]);
 check("bands", [100, 80, 79.99, 65, 64.99, 50, 49.99, 0].map(bandFor), [
   "excellent", "excellent", "good", "good", "fair", "fair", "fail", "fail",
