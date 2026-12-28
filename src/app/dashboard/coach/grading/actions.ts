@@ -12,6 +12,7 @@ import {
   gradingCandidates,
   gradingExaminerInvites,
   gradingExaminerMarks,
+  gradingBehaviourMarks,
   gradingHistory,
   gradingRequests,
   dues,
@@ -52,6 +53,7 @@ import {
 import {
   behaviouralColumns,
   behaviouralScores,
+  resolveBehaviour,
   technicalColumns,
   technicalScores,
 } from "@/lib/report-card";
@@ -203,9 +205,24 @@ async function refreshResult(tx: Tx, candidateId: string) {
         isNull(gradingExaminerInvites.removedAt)
       )
     );
+  // Behaviour is the head coach's marks averaged with the other coaches'.
+  const [event] = await tx
+    .select({ headCoachId: gradingEvents.headCoachId })
+    .from(gradingEvents)
+    .where(eq(gradingEvents.id, candidate.gradingId));
+  const coachMarks = await tx
+    .select()
+    .from(gradingBehaviourMarks)
+    .where(eq(gradingBehaviourMarks.candidateId, candidateId));
+  const { head, others } = resolveBehaviour({
+    headCoachId: event?.headCoachId ?? null,
+    own: candidate,
+    marks: coachMarks,
+  });
   const result = computeResult({
     scores: technicalScores(candidate),
-    behaviouralScores: behaviouralScores(candidate),
+    behaviouralScores: head,
+    coachBehaviour: others,
     notExamined: candidate.notExamined,
     examinerScores: examiner.map(({ mark }) => technicalScores(mark)),
   });
@@ -545,6 +562,103 @@ export async function createExternalExaminerInvite(data: {
   });
 }
 
+/**
+ * Names the head coach for a grading, whose behavioural marks must be in before
+ * results can go out. Only an existing coach or admin can do this, and only a
+ * coach can be the head coach. Pass null to remove the tag.
+ */
+export async function appointHeadCoach(gradingId: string, coachId: string | null) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    check(recordId, gradingId);
+    if (coachId !== null) check(recordId, coachId);
+    const actor = await actorFor(user);
+    await db.transaction(async (tx) => {
+      await lockEditable(tx, gradingId);
+      let name: string | null = null;
+      if (coachId) {
+        const [coach] = await tx
+          .select({ role: users.role, status: users.status, name: memberProfiles.fullName, email: users.email })
+          .from(users)
+          .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
+          .where(eq(users.id, coachId));
+        if (!coach || coach.role !== "coach" || coach.status !== "active") {
+          throw new ActionError("The head coach must be an active coach.");
+        }
+        name = coach.name ?? coach.email;
+      }
+      await tx.update(gradingEvents).set({ headCoachId: coachId }).where(eq(gradingEvents.id, gradingId));
+      // Which marks count has changed, so every result is worked out again.
+      const entered = await tx
+        .select({ id: gradingCandidates.id })
+        .from(gradingCandidates)
+        .where(eq(gradingCandidates.gradingId, gradingId));
+      for (const { id } of entered) await refreshResult(tx, id);
+      await record(tx, {
+        gradingId,
+        actor,
+        action: "head_coach",
+        summary: name ? `${name} is head coach` : "Head coach removed",
+      });
+    });
+    revalidateGrading();
+    return {};
+  });
+}
+
+/**
+ * Saves the signed-in coach's own behavioural marks for a candidate. Only coaches
+ * mark behaviour. Every coach's marks are averaged, and the head coach's must be in.
+ */
+export async function saveBehaviourMarks(data: {
+  candidateId: string;
+  behaviouralScores: BehaviouralScores;
+}) {
+  return toResult(async () => {
+    const user = await requireGradingManager();
+    if (user.role !== "coach") throw new ActionError("Only coaches mark behaviour.");
+    if (!data || typeof data !== "object" || !data.behaviouralScores || typeof data.behaviouralScores !== "object") {
+      throw new ActionError("Provide valid behavioural marks.");
+    }
+    check(recordId, data.candidateId);
+    const behaviour: BehaviouralScores = {};
+    for (const criterion of BEHAVIOURAL_CRITERIA) {
+      behaviour[criterion.id] = readMark(data.behaviouralScores[criterion.id], criterion.label);
+    }
+    const actor = await actorFor(user);
+    const saved = await db.transaction(async (tx) => {
+      const { grading, candidate } = await lockCandidate(tx, data.candidateId, user);
+      if (candidate.outcome === "absent" || candidate.outcome === "withdrawn") {
+        throw new ActionError("This candidate is marked absent or withdrawn. Reinstate them before entering marks.");
+      }
+      if (!grading.headCoachId) {
+        throw new ActionError("Appoint a head coach before coaches mark behaviour separately.");
+      }
+      const columns = behaviouralColumns(behaviour);
+      await tx
+        .insert(gradingBehaviourMarks)
+        .values({ candidateId: candidate.id, coachId: user.id, ...columns })
+        .onConflictDoUpdate({
+          target: [gradingBehaviourMarks.candidateId, gradingBehaviourMarks.coachId],
+          set: { ...columns, submittedAt: new Date() },
+        });
+      const result = await refreshResult(tx, candidate.id);
+      await markStarted(tx, grading);
+      await record(tx, {
+        gradingId: grading.id,
+        candidateId: candidate.id,
+        actor,
+        action: "behaviour",
+        summary: `Saved behavioural marks for ${candidate.name}`,
+        details: { after: columns },
+      });
+      return { outcome: result?.outcome ?? "pending", percentage: result?.percentage ?? null };
+    });
+    revalidateGrading();
+    return saved;
+  });
+}
+
 /** The chief examiner's name is printed on every report card from this grading. */
 export async function appointChiefExaminer(gradingId: string, inviteId: string) {
   return toResult(async () => {
@@ -570,6 +684,7 @@ export async function appointChiefExaminer(gradingId: string, inviteId: string) 
         )
         .returning({ name: gradingExaminerInvites.examinerName });
       if (!chief) throw new ActionError("Choose an active examiner for this grading.");
+
       await record(tx, {
         gradingId,
         actor,
@@ -1212,9 +1327,10 @@ export async function saveCandidateScores(data: {
         throw new ActionError(AWARD_NOT_HIGHER);
       }
 
+      // With a head coach, each coach's behaviour marks are kept separately.
       const change = {
         ...technicalColumns(scores),
-        ...behaviouralColumns(behaviour),
+        ...(panel?.headCoach || user.role !== "coach" ? {} : behaviouralColumns(behaviour)),
         notExamined,
         decision,
         examinerNotes: notes,

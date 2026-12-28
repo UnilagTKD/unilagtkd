@@ -7,7 +7,6 @@ import { Field, inputClass } from "@/components/form/fields";
 import { PasswordInput } from "@/components/form/password-input";
 import { updateOwnProfile, changeOwnPassword, changeOwnUsername } from "./actions";
 import { RANKS, resolveRank } from "@/lib/grading";
-import { BELT_SYSTEM } from "@/lib/constants";
 import { type MembershipCategory } from "@/lib/validation/academic";
 import { Select } from "@/components/portal/select";
 import { Button } from "@/components/portal/button";
@@ -69,6 +68,8 @@ export function SettingsForm({
   const [address, setAddress] = useState(initialAddress);
   const [beltGrade, setBeltGrade] = useState(initialBeltGrade);
   const resolvedBelt = resolveRank(beltGrade).rank;
+  // The specific geup being worn, so 7th can be told from 8th within a yellow belt.
+  const pickedBelt = beltGrade && !resolveRank(beltGrade).inferred && resolvedBelt.belt !== "Black Belt" ? `${resolvedBelt.belt} ${resolvedBelt.grade}` : "";
   const coachBeltValue = resolvedBelt.belt === "Black Belt" ? `${resolvedBelt.belt} ${resolvedBelt.grade}` : "";
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
@@ -205,7 +206,7 @@ export function SettingsForm({
         <Field label="Belt / Grade">
           <Select
             aria-label="Belt / Grade"
-            value={isCoach ? coachBeltValue : beltGrade}
+            value={isCoach ? coachBeltValue : pickedBelt}
             onChange={(e) => setBeltGrade(e.target.value)}
             className={inputClass}
           >
@@ -214,8 +215,8 @@ export function SettingsForm({
               {RANKS.filter((r) => r.belt === "Black Belt").map((r) => <option key={r.id} value={`${r.belt} ${r.grade}`}>{r.belt}, {r.grade}</option>)}
             </> : <>
               <option value="">Unranked</option>
-              {beltGrade && !BELT_SYSTEM.some((b) => `${b.belt} (${b.grade})` === beltGrade) && <option value={beltGrade}>{beltGrade}</option>}
-              {BELT_SYSTEM.map((b) => <option key={b.belt} value={`${b.belt} (${b.grade})`}>{b.belt} ({b.grade})</option>)}
+              {beltGrade && !pickedBelt && <option value={beltGrade}>{beltGrade}</option>}
+              {RANKS.filter((r) => r.belt !== "Black Belt").map((r) => <option key={r.id} value={`${r.belt} ${r.grade}`}>{r.belt}, {r.grade}</option>)}
             </>}
           </Select>
         </Field>

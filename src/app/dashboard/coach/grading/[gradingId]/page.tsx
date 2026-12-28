@@ -23,13 +23,14 @@ import {
 import { getGradingWindow, loadGradingPanel, NOT_A_GRADING_FEE } from "@/lib/grading-data";
 import { attendanceStatsByUser } from "@/lib/attendance-data";
 import { describeAttendance } from "@/lib/attendance";
-import { behaviouralScores, technicalScores } from "@/lib/report-card";
+import { technicalScores } from "@/lib/report-card";
 import { AddCandidateForm } from "./add-candidate-form";
 import { CandidateScoring, type PanelCandidate } from "./candidate-scoring";
 import { ResultsControl } from "./results-control";
 import { GradingFeeControl } from "./grading-fee-control";
 import { ExternalExaminerInviteForm } from "./external-examiner-invite-form";
 import { ExaminerRoster } from "./examiner-roster";
+import { HeadCoachPicker } from "./head-coach-picker";
 
 export default async function GradingPanelPage({
   params,
@@ -44,6 +45,13 @@ export default async function GradingPanelPage({
   const panel = await loadGradingPanel(gradingId);
   if (!panel) notFound();
   const { grading, examiners, charges } = panel;
+  const coachOptions = (
+    await db
+      .select({ id: users.id, name: memberProfiles.fullName, email: users.email })
+      .from(users)
+      .leftJoin(memberProfiles, eq(memberProfiles.userId, users.id))
+      .where(and(eq(users.role, "coach"), eq(users.status, "active")))
+  ).map((coach) => ({ id: coach.id, name: coach.name ?? coach.email }));
   const stage = gradingStage(grading.status, grading.submittedAt);
   const readOnly = stage !== "scheduled" && stage !== "in_progress";
 
@@ -135,7 +143,9 @@ export default async function GradingPanelPage({
     const stats = attendanceByUser.get(c.userId);
     const awarded = rankById(c.awardedRank);
     const scores = technicalScores(c);
-    const behaviour = behaviouralScores(c);
+    // With a head coach, the form holds the viewer's own marks; otherwise the club's single set.
+    const mine = c.behaviourMarks.find((mark) => mark.coachId === viewer.id);
+    const behaviour = panel.headCoach ? (mine?.scores ?? {}) : c.behaviour;
     return {
       id: c.id,
       name: c.name,
@@ -163,6 +173,15 @@ export default async function GradingPanelPage({
       notExamined: c.notExamined,
       scores,
       behaviouralScores: behaviour,
+      headCoach: panel.headCoach,
+      viewerId: viewer.id,
+      viewerIsCoach: viewer.role === "coach",
+      behaviourMarks: c.behaviourMarks.map((mark) => ({
+        coachId: mark.coachId,
+        coachName: mark.coachName,
+        isHead: mark.isHead,
+        scores: mark.scores,
+      })),
       examinerMarks: c.examinerMarks.map((mark) => ({
         id: mark.id,
         examinerName: mark.examinerName,
@@ -268,6 +287,13 @@ export default async function GradingPanelPage({
         submittedByName={submitter?.name ?? null}
         canApprove={grading.submittedBy !== viewer.id && !enteredIds.has(viewer.id)}
         canReopen={!enteredIds.has(viewer.id)}
+      />
+
+      <HeadCoachPicker
+        gradingId={gradingId}
+        current={panel.headCoach}
+        coaches={coachOptions}
+        readOnly={readOnly}
       />
 
       {!readOnly && <ExternalExaminerInviteForm gradingId={gradingId} />}

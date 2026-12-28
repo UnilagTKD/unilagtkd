@@ -401,6 +401,13 @@ export const BEHAVIOURAL_CRITERIA = [
 export type BehaviouralCriterionId = (typeof BEHAVIOURAL_CRITERIA)[number]["id"];
 export type BehaviouralScores = Partial<Record<BehaviouralCriterionId, number | null>>;
 
+/**
+ * How the overall percentage is made up: the technical average of the whole
+ * panel counts for 60%, and behaviour, marked by the chief examiner, for 40%.
+ */
+export const TECHNICAL_WEIGHT = 60;
+export const BEHAVIOURAL_WEIGHT = 40;
+
 /** Every criterion is marked out of this. */
 export const MAX_CRITERION_SCORE = 10;
 
@@ -497,15 +504,18 @@ const round = (value: number, places: number) => {
 
 /**
  * Works out a candidate's result. Every examined line is marked out of 10. For
- * technical lines the club's mark and each external examiner's count equally;
- * behaviour is marked by the club alone. The aggregates are added up and taken
- * as a percentage of everything examined.
+ * technical lines the club's mark and each external examiner's count equally.
+ * Behaviour works the same way: `behaviouralScores` is the head coach's (or the
+ * club's single set when no head coach is appointed) and `coachBehaviour` holds
+ * every other coach's, and the aggregate is their average. Technical counts for
+ * 60% of the result and behaviour for 40%.
  */
 export function computeResult(input: {
   scores: CriterionScores;
   behaviouralScores: BehaviouralScores;
   notExamined?: readonly string[];
   examinerScores?: readonly CriterionScores[];
+  coachBehaviour?: readonly BehaviouralScores[];
 }): GradingResult {
   const notExamined = input.notExamined ?? [];
   const missing: string[] = [];
@@ -526,7 +536,11 @@ export function computeResult(input: {
   const behavioural = BEHAVIOURAL_CRITERIA.map((criterion): ResultLine => {
     const score = input.behaviouralScores[criterion.id] ?? null;
     if (score === null) missing.push(criterion.label);
-    return { id: criterion.id, score, aggregate: score };
+    const marks = [score, ...(input.coachBehaviour ?? []).map((s) => s[criterion.id] ?? null)]
+      .filter((mark): mark is number => mark !== null);
+    const aggregate =
+      score === null ? null : round(marks.reduce((a, b) => a + b, 0) / marks.length, 1);
+    return { id: criterion.id, score, aggregate };
   });
 
   const total = (lines: ResultLine[]): SectionTotal => ({
@@ -540,8 +554,8 @@ export function computeResult(input: {
   const percentage = missing.length
     ? null
     : round(
-        ((technicalTotal.aggregate + behaviouralTotal.aggregate) * 100) /
-          (technicalTotal.max + behaviouralTotal.max),
+        (technicalTotal.max > 0 ? (technicalTotal.aggregate / technicalTotal.max) * TECHNICAL_WEIGHT : 0) +
+          (behaviouralTotal.max > 0 ? (behaviouralTotal.aggregate / behaviouralTotal.max) * BEHAVIOURAL_WEIGHT : 0),
         2
       );
 

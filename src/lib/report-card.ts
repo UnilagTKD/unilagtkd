@@ -99,6 +99,32 @@ export function behaviouralScores(row: BehaviourColumns): Required<BehaviouralSc
   };
 }
 
+const NO_BEHAVIOUR: Required<BehaviouralScores> = {
+  attendance: null,
+  leadership: null,
+  courtesy: null,
+  attitude: null,
+  conduct: null,
+};
+
+/**
+ * Which behaviour marks count. With a head coach appointed, behaviour is the
+ * head coach's marks (nothing until they mark) averaged with every other
+ * coach's. Without one, it is the club's single set on the candidate row.
+ */
+export function resolveBehaviour(input: {
+  headCoachId: string | null;
+  own: BehaviourColumns;
+  marks: (BehaviourColumns & { coachId: string })[];
+}): { head: Required<BehaviouralScores>; others: Required<BehaviouralScores>[] } {
+  if (!input.headCoachId) return { head: behaviouralScores(input.own), others: [] };
+  const head = input.marks.find((mark) => mark.coachId === input.headCoachId);
+  return {
+    head: head ? behaviouralScores(head) : NO_BEHAVIOUR,
+    others: input.marks.filter((mark) => mark.coachId !== input.headCoachId).map(behaviouralScores),
+  };
+}
+
 export function behaviouralColumns(scores: BehaviouralScores): BehaviourColumns {
   return {
     scoreAttendance: scores.attendance ?? null,
@@ -111,6 +137,10 @@ export function behaviouralColumns(scores: BehaviouralScores): BehaviourColumns 
 
 export type SheetInput = ScoreColumns &
   BehaviourColumns & {
+    /** The head coach's behaviour marks, when not the row's own. */
+    behaviour?: BehaviouralScores;
+    /** Every other coach's behaviour marks, averaged in. */
+    coachBehaviour?: BehaviouralScores[];
     name: string;
     age: number | null;
     fromRank: string;
@@ -130,7 +160,8 @@ export function buildReportSheet(input: SheetInput): ReportSheet {
   const to = beltById(input.toBelt);
   const result = computeResult({
     scores: technicalScores(input),
-    behaviouralScores: behaviouralScores(input),
+    behaviouralScores: input.behaviour ?? behaviouralScores(input),
+    coachBehaviour: input.coachBehaviour,
     notExamined: input.notExamined,
     examinerScores: input.examinerScores,
   });

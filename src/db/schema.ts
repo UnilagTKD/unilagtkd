@@ -382,6 +382,10 @@ export const gradingEvents = pgTable("grading_events", {
   // confirmation flow as everything else.
   fee: numeric("fee", { precision: 10, scale: 2 }),
 
+  // The coach whose behavioural marks must be in before results can go out.
+  // Any coach may mark behaviour, and the marks are averaged.
+  headCoachId: uuid("head_coach_id").references(() => users.id, { onDelete: "set null" }),
+
   createdBy: uuid("created_by").references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   publishedBy: uuid("published_by").references(() => users.id),
@@ -523,6 +527,30 @@ export const gradingExaminerMarks = pgTable(
   (t) => [
     unique("grading_examiner_marks_invite_candidate_unique").on(t.inviteId, t.candidateId),
     index("grading_examiner_marks_candidate_id_idx").on(t.candidateId), serverOnlyPolicy(),
+  ]
+).enableRLS();
+
+// Behaviour marked by a coach, one set per coach per candidate.
+export const gradingBehaviourMarks = pgTable(
+  "grading_behaviour_marks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    candidateId: uuid("candidate_id")
+      .notNull()
+      .references(() => gradingCandidates.id, { onDelete: "cascade" }),
+    coachId: uuid("coach_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    scoreAttendance: integer("score_attendance"),
+    scoreLeadership: integer("score_leadership"),
+    scoreCourtesy: integer("score_courtesy"),
+    scoreAttitude: integer("score_attitude"),
+    scoreConduct: integer("score_conduct"),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("grading_behaviour_marks_candidate_coach_unique").on(t.candidateId, t.coachId),
+    index("grading_behaviour_marks_candidate_idx").on(t.candidateId), serverOnlyPolicy(),
   ]
 ).enableRLS();
 

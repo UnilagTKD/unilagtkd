@@ -51,11 +51,7 @@ export function UserRoleSelect({
         <option value="alumni">Alumni</option>
         <option value="coach">Coach</option>
         <option value="exco">Exco</option>
-        {currentRole === "admin" && (
-          <option value="admin" disabled>
-            Admin
-          </option>
-        )}
+        <option value="admin">Admin</option>
       </Select>
       {role !== currentRole && (
         <div className="flex flex-wrap gap-2">
